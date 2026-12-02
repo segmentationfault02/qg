@@ -11,7 +11,7 @@
 <meta name="theme-color" content="#09090b">
 <meta name="robots" content="noindex,nofollow">
 <meta name="referrer" content="no-referrer">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' blob: 'wasm-unsafe-eval' 'sha256-/6LzogA3tDTJd2S96fFO33GHdvBDYuelHB6cn9GBzk4='; worker-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self' https://uzaywupafqbkgupnuege.supabase.co wss://uzaywupafqbkgupnuege.supabase.co; manifest-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' blob: 'wasm-unsafe-eval' 'sha256-Htl2JMDm77GgyQEj5LJpg/OPrOqMQINGxA8UU/cKMl4='; worker-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self' https://uzaywupafqbkgupnuege.supabase.co wss://uzaywupafqbkgupnuege.supabase.co; manifest-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <link rel="icon" href="icon-192.png">
@@ -350,13 +350,13 @@ function splitFor(dateS){
   if (ch){ const base = Object.values(t.jours).find(j=>j && j.nom && j.nom.toLowerCase()===ch.toLowerCase()) || {}; return {...base, nom:ch, change:true}; }
   return planFor(dateS);
 }
-// Types de jour diet : clé interne -> nom affiché. Low = repos, Medium = full body / haut, High = jambes.
+// Types de jour diet : clé interne -> nom affiché. High = tous les jours d'entraînement, Medium = repos (HIIT), Low = libre.
 const DTYPES = [["off","Low"],["training","Medium"],["high","High"]];
 const dtLab = k => (DTYPES.find(x=>x[0]===k)||[k,k])[1];
 function dayType(dateS){
   const sp = splitFor(dateS);
-  if (!sp || !sp.nom || sp.nom.toLowerCase()==="repos") return "off";
-  return estJambes(sp.nom) ? "high" : "training";
+  if (!sp || !sp.nom || sp.nom.toLowerCase()==="repos") return "training";
+  return "high";
 }
 function poidsSorted(){
   return Object.keys(S.poids).sort().map(d=>({d, kg:S.poids[d].kg})).filter(x=>typeof x.kg==="number");
@@ -567,7 +567,7 @@ VIEWS.accueil = { title:"QG", body(){
   if (S.ui.seanceEdit) h += seanceChoix(t);
   if (loading("app")) h += '<div class="muted">…</div>';
   else if (!sp) h += '<div class="empty">Ton split n\'est pas encore renseigné.</div>';
-  else if (dt==="off"){ const nx = prochainExtra(t); h += '<div class="big">Repos</div><div class="muted small">Jour off, diet low.'+(nx?' Prochain : <b>'+(nx.x==="cardio"?"cardio":"abdos")+'</b> ('+(nx.d===addDays(t,1)?"demain":fShort(nx.d))+').':'')+'</div>'+extraDernier(t); }
+  else if (sp.nom.toLowerCase()==="repos"){ const nx = prochainExtra(t); h += '<div class="big">Repos</div><div class="muted small">Jour off, diet medium.'+(nx?' Prochain : <b>'+(nx.x==="cardio"?"cardio":"abdos")+'</b> ('+(nx.d===addDays(t,1)?"demain":fShort(nx.d))+').':'')+'</div>'+extraDernier(t); }
   else {
     h += '<div class="spread"><div class="big">'+esc(sp.nom)+'</div><a class="btn pri" href="'+esc(tr.hevyLien||"hevy://")+'" target="_blank" rel="noopener">Ouvrir Hevy</a></div>';
     if (sp.detail) h += '<div class="small muted">'+esc(sp.detail)+'</div>';
@@ -2324,7 +2324,7 @@ async function launch(session){
   document.addEventListener("visibilitychange", () => { if (!document.hidden) Store.loadAll().then(loadExt).catch(()=>{}); });
 }
 /* ---------- mise à jour automatique de l'app ---------- */
-const APP_VERSION = "20261128123135";
+const APP_VERSION = "20261202133759";
 async function checkUpdate(){
   try { const r = await fetch(location.pathname, {cache:"reload"}); const t = await r.text();
     const m = /const APP_VERSION = "(\d+)"/.exec(t);
