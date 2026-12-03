@@ -11,7 +11,7 @@
 <meta name="theme-color" content="#09090b">
 <meta name="robots" content="noindex,nofollow">
 <meta name="referrer" content="no-referrer">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' blob: 'wasm-unsafe-eval' 'sha256-Htl2JMDm77GgyQEj5LJpg/OPrOqMQINGxA8UU/cKMl4='; worker-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self' https://uzaywupafqbkgupnuege.supabase.co wss://uzaywupafqbkgupnuege.supabase.co; manifest-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' blob: 'wasm-unsafe-eval' 'sha256-++cdASqnqUn48110LBglDW7w9tACi4NdCUH495LWR+o='; worker-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self' https://uzaywupafqbkgupnuege.supabase.co wss://uzaywupafqbkgupnuege.supabase.co; manifest-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <link rel="icon" href="icon-192.png">
@@ -920,8 +920,8 @@ function suiviView(){
   return h;
 }
 // Aliments cuisinés à l'avance : la template garde la portion crue de chaque repas (it.cru) et le poids cuit suit la dernière fournée.
-const CUISSONS = { riz:{label:"Riz", cru:"rizjasmin", cuit:"rizjasmincuit", crul:"Riz cru", ph:["500","1300"]}, patate:{label:"Patates air fryer", cru:"patate", cuit:"patateairfryer", crul:"Patates crues", ph:["1000","800"]} };
-// Ratio cuit/cru d'un aliment cuisiné à l'avance (riz cuit, patates air fryer), sinon null.
+const CUISSONS = { riz:{label:"Riz", cru:"rizjasmin", cuit:"rizjasmincuit", crul:"Riz cru", ph:["500","1300"]}, patate:{label:"Patates air fryer", cru:"patate", cuit:"patateairfryer", crul:"Patates crues", ph:["1000","800"]}, poulet:{label:"Poulet", cru:"pouletcru", cuit:"pouletcuit", crul:"Poulet cru", ph:["1000","750"]} };
+// Ratio cuit/cru d'un aliment cuisiné à l'avance (riz cuit, patates air fryer, poulet), sinon null.
 function cuitRatio(id){ if (!Object.values(CUISSONS).some(c=>c.cuit===id)) return null; const al = food(id); return al && al.ratio>0 ? al.ratio : null; }
 // Lignes de la template qui utilisent cet aliment cuit : la portion crue est la référence, le cuit suit la fournée.
 function cuissonLignes(kind, ratio){ const D = S.app.diet||{}, id = CUISSONS[kind].cuit, L = [];
@@ -936,7 +936,7 @@ function rizCalc(){
   if (!cru || !brut || brut-tare<=0){ out.innerHTML = '<div class="empty">Entre le poids cru et la pesée après cuisson.</div>'; return null; }
   const cuit = brut-tare, ratio = cuit/cru, kind = S.ui.cuisson||"riz", L = cuissonLignes(kind, cuitRatio(CUISSONS[kind].cuit));
   out.innerHTML = (L.length ? '<div class="list">'+L.map(x=>'<div class="li"><span class="t grow">'+esc(x.repas)+' <span class="small muted">· '+x.lab+'</span></span><span class="small muted num">'+(x.cru??"–")+' g cru</span><b class="num" style="min-width:74px;text-align:right">'+(x.cru!=null?Math.round(x.cru*ratio):"–")+' g cuit</b></div>').join("")+'</div>' : '<div class="small muted">Aucun repas de la template n\'utilise cet aliment.</div>')+
-    '<div class="grid2"><div class="stat"><span class="k">Riz cuit net</span><span class="v num">'+Math.round(cuit)+' g</span></div><div class="stat"><span class="k">Ratio</span><span class="v num">×'+ratio.toFixed(2)+'</span></div></div>';
+    '<div class="grid2"><div class="stat"><span class="k">Cuit net</span><span class="v num">'+Math.round(cuit)+' g</span></div><div class="stat"><span class="k">Ratio</span><span class="v num">×'+ratio.toFixed(2)+'</span></div></div>';
   return {kind, cru, brut, tare, cuit, ratio};
 }
 const val = id => { const e = document.getElementById(id); return e ? e.value : ""; };
@@ -2324,7 +2324,7 @@ async function launch(session){
   document.addEventListener("visibilitychange", () => { if (!document.hidden) Store.loadAll().then(loadExt).catch(()=>{}); });
 }
 /* ---------- mise à jour automatique de l'app ---------- */
-const APP_VERSION = "20261202133759";
+const APP_VERSION = "20261203202148";
 async function checkUpdate(){
   try { const r = await fetch(location.pathname, {cache:"reload"}); const t = await r.text();
     const m = /const APP_VERSION = "(\d+)"/.exec(t);
