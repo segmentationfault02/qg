@@ -164,6 +164,21 @@ async function hevyToday(p: { dossier: string; seance: string }) {
   };
 }
 
+// Dossiers de routines Hevy et leurs séances, pour choisir le programme de la semaine dans l'app.
+async function hevyRoutines() {
+  const f = await hevy("/v1/routine_folders?page=1&pageSize=10");
+  const all: any[] = [];
+  for (let page = 1; page <= 6; page++) {
+    const r = await hevy(`/v1/routines?page=${page}&pageSize=10`);
+    all.push(...(r.routines || []));
+    if (page >= (r.page_count || 1)) break;
+  }
+  const dossiers = (f.routine_folders || []).map((d: any) => ({ titre: String(d.title).trim(), seances: all.filter((r) => r.folder_id === d.id).map((r) => String(r.title).trim()) }));
+  const sans = all.filter((r) => !r.folder_id).map((r) => String(r.title).trim());
+  if (sans.length) dossiers.push({ titre: "", seances: sans });
+  return { dossiers };
+}
+
 async function hevyDurees() {
   const types = ["upper volume", "lower volume", "pull", "legs", "push", "lower", "upper"];
   const parType: Record<string, number[]> = {};
@@ -204,6 +219,7 @@ Deno.serve(async (req) => {
       case "trajet": return json(req, { trajets: await trip(p) });
       case "hevy_seance": return json(req, await hevyToday(p));
       case "hevy_durees": return json(req, await hevyDurees());
+      case "hevy_routines": return json(req, await hevyRoutines());
       default: return json(req, { erreur: "action_inconnue" }, 400);
     }
   } catch (e) {

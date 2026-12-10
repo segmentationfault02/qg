@@ -11,7 +11,7 @@
 <meta name="theme-color" content="#09090b">
 <meta name="robots" content="noindex,nofollow">
 <meta name="referrer" content="no-referrer">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' blob: 'wasm-unsafe-eval' 'sha256-+JDJGSr92fCSXqRJXyHM97DvwU9gteTXd8GhQnZ9UQw='; worker-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self' https://uzaywupafqbkgupnuege.supabase.co wss://uzaywupafqbkgupnuege.supabase.co; manifest-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' blob: 'wasm-unsafe-eval' 'sha256-qQmhujevotiYZqqZ1pITQuCqVXYC7tTtsnHcPHsjtSA='; worker-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self' https://uzaywupafqbkgupnuege.supabase.co wss://uzaywupafqbkgupnuege.supabase.co; manifest-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <link rel="icon" href="icon-192.png">
@@ -332,9 +332,14 @@ function toast(msg, err){
 }
 
 /* ---------- données dérivées ---------- */
-// Séance prévue par le programme : cycle de N jours s'il existe, sinon jour de la semaine.
+// Programme de la semaine choisi dans l'app (séance Hevy + jour diet par jour), versionné par date de début.
+function semaineFor(dateS){ return ((S.app.training||{}).semaines||[]).filter(v=>v.depuis<=dateS).sort((a,b)=>a.depuis<b.depuis?-1:1).pop() || null; }
+// Séance prévue par le programme : semaine choisie, sinon cycle de N jours, sinon jour de la semaine.
 function planFor(dateS, ign){
-  const t = S.app.training || {}; const c = t.cycle;
+  const t = S.app.training || {}; const c = t.cycle, v = semaineFor(dateS);
+  if (v && (!c || !c.debut || v.depuis >= c.debut || dateS >= v.depuis)){ const nom = (v.seances||{})[String(dow(dateS))]; if (!nom) return null;
+    const base = Object.values(t.jours||{}).find(j=>j && j.nom && j.nom.toLowerCase()===nom.toLowerCase()) || {};
+    return {...base, nom, semaine:true}; }
   if (c && c.debut && Array.isArray(c.seances) && c.seances.length && dateS >= c.debut){
     // Recalage : quand une séance est changée, le cycle repart de là (le lendemain suit la nouvelle séance).
     const rec = (c.recalages||[]).filter(r=>r.date<=dateS && r.src!==ign).sort((a,b)=>a.date<b.date?-1:a.date>b.date?1:0).pop();
@@ -354,6 +359,8 @@ function splitFor(dateS){
 const DTYPES = [["off","Low"],["training","Medium"],["high","High"]];
 const dtLab = k => (DTYPES.find(x=>x[0]===k)||[k,k])[1];
 function dayType(dateS){
+  const v = semaineFor(dateS), ch = ((S.app.training||{}).changes||{})[dateS], dv = v && (v.diet||{})[String(dow(dateS))];
+  if (dv && dv!=="auto" && !ch) return dv;
   const sp = splitFor(dateS);
   if (!sp || !sp.nom || sp.nom.toLowerCase()==="repos") return "training";
   return "high";
@@ -539,7 +546,7 @@ function extraHtml(d){ const e = extraFor(d), sp = splitFor(d) || {}; if (!e) re
 const extraBtns = (d, cur) => '<div class="row" style="gap:6px"><button class="btn sm'+(cur==="cardio"?' pri':'')+'" data-act="extraSet" data-d="'+d+'" data-k="cardio">J\'ai fait cardio</button><button class="btn sm'+(cur==="abdos"?' pri':'')+'" data-act="extraSet" data-d="'+d+'" data-k="abdos">J\'ai fait abdos</button></div>';
 
 /* ---------- ACCUEIL ---------- */
-function seancesDispo(){ const tr = S.app.training||{}; const L = []; Object.values(tr.jours||{}).map(j=>j&&j.nom).concat((tr.cycle&&tr.cycle.seances)||[]).forEach(n=>{ if (n && !L.some(x=>x.toLowerCase()===n.toLowerCase())) L.push(n); });
+function seancesDispo(){ const tr = S.app.training||{}; const L = [], v = semaineFor(today()); Object.values(tr.jours||{}).map(j=>j&&j.nom).concat((tr.cycle&&tr.cycle.seances)||[], v ? Object.values(v.seances||{}) : []).forEach(n=>{ if (n && !L.some(x=>x.toLowerCase()===n.toLowerCase())) L.push(n); });
   if (!L.some(x=>x.toLowerCase()==="repos")) L.push("Repos"); return L.sort((a,b)=>(a.toLowerCase()==="repos")-(b.toLowerCase()==="repos")); }
 function seanceChoix(d){ const sp = splitFor(d), cur = sp ? sp.nom.toLowerCase() : "";
   const def = planFor(d, d);
@@ -563,11 +570,11 @@ VIEWS.accueil = { title:"QG", body(){
 
   B.zepp = h; h = "";
   // Séance
-  h += '<section class="card"><div class="card-h"><span class="eyebrow">Séance du jour'+(sp&&sp.change?' · modifiée':'')+'</span><button class="btn sm ghost" data-act="seanceEdit">'+(S.ui.seanceEdit?"Fermer":"Changer")+'</button></div>';
+  h += '<section class="card"><div class="card-h"><span class="eyebrow">Séance du jour'+(sp&&sp.change?' · modifiée':'')+'</span><div class="row" style="gap:6px"><button class="btn sm ghost" data-act="sheet" data-s="programme">Programme</button><button class="btn sm ghost" data-act="seanceEdit">'+(S.ui.seanceEdit?"Fermer":"Changer")+'</button></div></div>';
   if (S.ui.seanceEdit) h += seanceChoix(t);
   if (loading("app")) h += '<div class="muted">…</div>';
   else if (!sp) h += '<div class="empty">Ton split n\'est pas encore renseigné.</div>';
-  else if (sp.nom.toLowerCase()==="repos"){ const nx = prochainExtra(t); h += '<div class="big">Repos</div><div class="muted small">Jour off, diet medium.'+(nx?' Prochain : <b>'+(nx.x==="cardio"?"cardio":"abdos")+'</b> ('+(nx.d===addDays(t,1)?"demain":fShort(nx.d))+').':'')+'</div>'+extraDernier(t); }
+  else if (sp.nom.toLowerCase()==="repos"){ const nx = prochainExtra(t); h += '<div class="big">Repos</div><div class="muted small">Jour off, diet '+dtLab(dt).toLowerCase()+'.'+(nx?' Prochain : <b>'+(nx.x==="cardio"?"cardio":"abdos")+'</b> ('+(nx.d===addDays(t,1)?"demain":fShort(nx.d))+').':'')+'</div>'+extraDernier(t); }
   else {
     h += '<div class="spread"><div class="big">'+esc(sp.nom)+'</div><a class="btn pri" href="'+esc(tr.hevyLien||"hevy://")+'" target="_blank" rel="noopener">Ouvrir Hevy</a></div>';
     if (sp.detail) h += '<div class="small muted">'+esc(sp.detail)+'</div>';
@@ -575,7 +582,8 @@ VIEWS.accueil = { title:"QG", body(){
     h += hevyBlock(t, sp.nom);
   }
   const pc = planFor(t);
-  if (pc && pc.cycleN) h += '<div class="small muted">Jour '+pc.jourCycle+' sur '+pc.cycleN+' du cycle</div><div class="row wrap-r small muted" style="gap:6px">'+Array.from({length:pc.cycleN},(_,k)=>addDays(t,k)).map((d,k)=>{ const j = splitFor(d); return '<span class="chip'+(k===0?' acc':'')+'">'+(k===0?"auj.":k===1?"dem.":DOWS[dow(d)]+" "+parseYmd(d).getDate())+' · '+esc(j?j.nom:"?")+(()=>{ const e = extraFor(d); return e ? ' · '+(e.x==="cardio"?"cardio":"abdos") : ''; })()+'</span>'; }).join("")+'</div></section>';
+  if (pc && pc.semaine) h += '<div class="row wrap-r small muted" style="gap:6px">'+Array.from({length:7},(_,k)=>addDays(t,k)).map((d,k)=>{ const j = splitFor(d); return '<span class="chip'+(k===0?' acc':'')+'">'+(k===0?"auj.":k===1?"dem.":DOWS[dow(d)])+' · '+esc(j?j.nom:"Repos")+' · '+dtLab(dayType(d))+'</span>'; }).join("")+'</div></section>';
+  else if (pc && pc.cycleN) h += '<div class="small muted">Jour '+pc.jourCycle+' sur '+pc.cycleN+' du cycle</div><div class="row wrap-r small muted" style="gap:6px">'+Array.from({length:pc.cycleN},(_,k)=>addDays(t,k)).map((d,k)=>{ const j = splitFor(d); return '<span class="chip'+(k===0?' acc':'')+'">'+(k===0?"auj.":k===1?"dem.":DOWS[dow(d)]+" "+parseYmd(d).getDate())+' · '+esc(j?j.nom:"?")+(()=>{ const e = extraFor(d); return e ? ' · '+(e.x==="cardio"?"cardio":"abdos") : ''; })()+'</span>'; }).join("")+'</div></section>';
   else h += '<div class="row wrap-r small muted" style="gap:6px">'+[1,2,3,4,5,6,0].map(i=>{ const j=(tr.jours||{})[String(i)]; const on=(i===dow(t)); return '<span class="chip'+(on?' acc':'')+'">'+DOWS[i]+' · '+esc(j?j.nom:"?")+'</span>'; }).join("")+'</div></section>';
 
   B.seance = h; h = "";
@@ -660,7 +668,7 @@ const errMsg = e => ERRS[e.message] || (/^ojp_/.test(e.message) ? "Le service de
 const hhmm = iso => iso ? new Date(iso).toLocaleTimeString("fr-CH",{hour:"2-digit",minute:"2-digit"}) : "";
 const delayMin = p => p && p.estime && p.prevu ? Math.round((new Date(p.estime)-new Date(p.prevu))/60000) : 0;
 
-function hevyDossier(dateS){ const tr = S.app.training||{}; const b = tr.hevyBascule; return (b && b.date && dateS>=b.date) ? b.dossier : (tr.hevyDossier||"Degraissage H"); }
+function hevyDossier(dateS){ const tr = S.app.training||{}; const b = tr.hevyBascule, v = semaineFor(dateS); if (v && v.dossier) return v.dossier; return (b && b.date && dateS>=b.date) ? b.dossier : (tr.hevyDossier||"Degraissage H"); }
 S.hevy = {}; S.live = {};
 function loadHevy(dateS, nom, force){
   const key = dateS+"|"+nom; const h = S.hevy[key];
@@ -735,6 +743,45 @@ function phaseBilan(ph){
   if (T.length){ const L = T.map(d=>S.tension[d]).filter(x=>x.sys&&x.dia); if (L.length) out.push('<div class="stat"><span class="k">Tension moy.</span><span class="v num">'+Math.round(sum(L,x=>x.sys)/L.length)+'/'+Math.round(sum(L,x=>x.dia)/L.length)+'</span><span class="small muted">'+L.length+' mesure'+(L.length>1?'s':'')+'</span></div>'); }
   return out.length ? '<div class="grid2">'+out.join("")+'</div>' : '<div class="small muted">Pas encore de valeurs dans cette phase.</div>';
 }
+/* ---------- programme de la semaine (séances Hevy + jours diet) ---------- */
+S.hevyR = null;
+function hevyRoutinesLoad(force){ if (S.hevyR && !force && (S.hevyR.loading || S.hevyR.data)) return; S.hevyR = {loading:true};
+  api({action:"hevy_routines"}).then(d=>{ S.hevyR = {data:d}; if (S.sheet && S.sheet.type==="programme") progRendre(); }).catch(e=>{ S.hevyR = {err:errMsg(e)}; if (S.sheet && S.sheet.type==="programme") progRendre(); }); }
+function progInit(depuis){ const v = semaineFor(depuis), lun = mondayOf(depuis), P = {seances:{}, diet:{}};
+  for (let k = 0; k < 7; k++){ const d = addDays(lun, k), j = String(dow(d)), sp = v ? {nom:(v.seances||{})[j]} : planFor(d); P.seances[j] = sp && sp.nom ? sp.nom : "Repos"; P.diet[j] = v ? ((v.diet||{})[j] || "auto") : "auto"; }
+  P.dossier = (v && v.dossier) || hevyDossier(depuis); return P; }
+function progHtml(){ const P = S.sheet.prog, R = S.hevyR, dos = R && R.data ? R.data.dossiers || [] : [];
+  const D = dos.find(x=>x.titre.toLowerCase()===String(P.dossier||"").toLowerCase()), L = (D ? D.seances : []).slice();
+  Object.values(P.seances).forEach(n=>{ if (n && n.toLowerCase()!=="repos" && !L.some(x=>x.toLowerCase()===n.toLowerCase())) L.push(n); });
+  let h = '';
+  if (!R || R.loading) h += '<div class="small muted">Chargement de tes routines Hevy…</div>';
+  else if (R.err) h += '<div class="row"><span class="small up grow">'+esc(R.err)+'</span><button type="button" class="btn sm" data-act="progReload">Réessayer</button></div>';
+  if (dos.length) h += '<div class="field"><label for="pg-dos">Dossier Hevy</label><select class="inp" id="pg-dos">'+dos.map(x=>'<option value="'+esc(x.titre)+'"'+(D===x?' selected':'')+'>'+esc(x.titre||"Sans dossier")+' ('+x.seances.length+')</option>').join("")+(D?'':'<option value="'+esc(P.dossier||"")+'" selected>'+esc(P.dossier||"?")+'</option>')+'</select></div>';
+  h += '<div class="stack" style="gap:8px">'+[1,2,3,4,5,6,0].map(j=>{ const k = String(j), cur = P.seances[k]||"Repos";
+    return '<div style="display:grid;grid-template-columns:44px minmax(0,1fr) 92px;gap:6px;align-items:center"><span class="cap">'+DOWS[j]+'</span>'+
+      '<select class="inp" id="pg-s-'+k+'" style="min-width:0"><option value="Repos"'+(cur.toLowerCase()==="repos"?' selected':'')+'>Repos</option>'+L.map(n=>'<option value="'+esc(n)+'"'+(n.toLowerCase()===cur.toLowerCase()?' selected':'')+'>'+esc(n)+'</option>').join("")+'</select>'+
+      '<select class="inp" id="pg-d-'+k+'" style="min-width:0"><option value="auto"'+(P.diet[k]==="auto"?' selected':'')+'>Auto</option>'+DTYPES.map(([dk,dl])=>'<option value="'+dk+'"'+(P.diet[k]===dk?' selected':'')+'>'+dl+'</option>').join("")+'</select></div>'; }).join("")+'</div>'+
+    '<div class="small muted">Diet « Auto » : High les jours d\'entraînement, Medium les jours de repos.</div>';
+  return h; }
+function progLire(){ const P = S.sheet.prog; if (!P) return; const dv = val("pg-dos"); if (dv!=null && document.getElementById("pg-dos")) P.dossier = dv;
+  [0,1,2,3,4,5,6].forEach(j=>{ const s = document.getElementById("pg-s-"+j), d = document.getElementById("pg-d-"+j); if (s) P.seances[String(j)] = s.value; if (d) P.diet[String(j)] = d.value; }); }
+function progRendre(){ const b = document.getElementById("pg-body"); if (b){ progLire(); b.innerHTML = progHtml(); } }
+const SHEET_PROG = { html(){ if (!S.sheet.prog) S.sheet.prog = progInit(today()); hevyRoutinesLoad();
+  return '<h2 class="h2">Programme de la semaine</h2><div class="small muted">Choisis la séance Hevy et le jour diet de chaque jour. Tu peux toujours changer un jour précis depuis « Changer ».</div>'+
+    fld("pg-depuis","À partir du",today(),'type="date"')+'<div id="pg-body" class="stack" style="gap:10px">'+progHtml()+'</div>'+sheetBtns(false); },
+  async save(){ progLire(); const P = S.sheet.prog, depuis = val("pg-depuis") || today(), tr = JSON.parse(JSON.stringify(S.app.training||{})); delete tr.id;
+    const avant = {}; for (let k = 0; k < 14; k++){ const d = addDays(depuis, k); avant[d] = dayType(d); }
+    tr.semaines = (tr.semaines||[]).filter(v=>v.depuis < depuis).concat([{depuis, dossier:P.dossier||null, seances:{...P.seances}, diet:{...P.diet}}]);
+    const ch = {...(tr.changes||{})}; Object.keys(ch).forEach(k=>{ if (k >= depuis) delete ch[k]; }); tr.changes = ch;
+    S.app.training = {...S.app.training, semaines:tr.semaines, changes:ch};
+    await put("app/training", tr);
+    // Journaux diet déjà créés et pas encore entamés : on les remet sur le bon type de jour.
+    for (const d of Object.keys(avant)){ const ap = dayType(d); if (avant[d]!==ap && S.journal[d]){ const j = journalOf(d); if (!(j.repas||[]).some(r=>r.fait||r.mod||r.ajoute)) try { await saveJournal(d, journalDraft(d, ap)); } catch(e){} } }
+    toast("Programme enregistré à partir du "+fShort(depuis)); } };
+if (window.__pgCh) document.removeEventListener("change", window.__pgCh);
+window.__pgCh = e => { if (!S.sheet || S.sheet.type!=="programme") return; if (e.target.id==="pg-dos") progRendre();
+  if (e.target.id==="pg-depuis" && e.target.value){ const keep = S.sheet.prog; S.sheet.prog = progInit(e.target.value); if (keep && keep.dossier) S.sheet.prog.dossier = S.sheet.prog.dossier || keep.dossier; const b = document.getElementById("pg-body"); if (b) b.innerHTML = progHtml(); } };
+document.addEventListener("change", window.__pgCh);
 const SHEET_PHASE = { html(ds){ const p = ds.id ? (S.phases.find(x=>x.id===ds.id)||{}) : {type:"minicut", debut:today()}; const act = phaseOuverte();
   return '<h2 class="h2">'+(ds.id?"Modifier la phase":"Nouvelle phase")+'</h2>'+
     '<div class="field"><label for="ph-type">Type</label><select class="inp" id="ph-type">'+PH_TYPES.map(([k,l])=>'<option value="'+k+'"'+(p.type===k?' selected':'')+'>'+l+'</option>').join("")+'</select></div>'+
@@ -1064,6 +1111,7 @@ VIEWS.ecole = { title:"École 42", body(){
 
 /* ================= SHEETS (formulaires) ================= */
 const SHEETS = {};
+SHEETS.programme = SHEET_PROG;
 SHEETS.pesDel = SHEET_PESDEL;
 /* ---------- réglages : thème ---------- */
 const THEMES = [["auto","Auto (suit l\'iPhone)","#09090b","#f2f1ee","#ff7a2f"],["braise","Braise","#09090b","#1c1c20","#ff7a2f"],["laiton","Laiton","#09090b","#1c1c20","#e2aa4e"],["clair","Clair","#f2f1ee","#ffffff","#f0601a"],["nuit","Nuit","#000000","#141418","#7aa2ff"],
@@ -1536,9 +1584,10 @@ const ACT = {
   cuisson(d){ S.ui.cuisson = d.k; S.ui.riz = {}; render(); rizCalc(); },
   phaseSel(d){ S.ui.phase = d.k; render(); },
   seanceEdit(){ S.ui.seanceEdit = !S.ui.seanceEdit; render(); },
+  progReload(){ hevyRoutinesLoad(true); progRendre(); },
   async seanceSet(d){ const day = d.d, tr = JSON.parse(JSON.stringify(S.app.training||{})); delete tr.id; const avant = dayType(day);
     const ch = {...(tr.changes||{})}; const c = tr.cycle;
-    if (c && Array.isArray(c.seances) && c.seances.length && day >= c.debut){
+    if (c && Array.isArray(c.seances) && c.seances.length && day >= c.debut && !semaineFor(day)){
       // on annule d'abord ce que ce jour avait déjà changé, puis on recale le cycle
       delete ch[day]; c.recalages = (c.recalages||[]).filter(r=>r.src!==day);
       S.app.training = {...S.app.training, cycle:c, changes:ch};
@@ -2328,7 +2377,7 @@ async function launch(session){
   document.addEventListener("visibilitychange", () => { if (!document.hidden) Store.loadAll().then(loadExt).catch(()=>{}); });
 }
 /* ---------- mise à jour automatique de l'app ---------- */
-const APP_VERSION = "20261209003505";
+const APP_VERSION = "20261210192636";
 async function checkUpdate(){
   try { const r = await fetch(location.pathname, {cache:"reload"}); const t = await r.text();
     const m = /const APP_VERSION = "(\d+)"/.exec(t);
