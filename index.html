@@ -11,7 +11,7 @@
 <meta name="theme-color" content="#09090b">
 <meta name="robots" content="noindex,nofollow">
 <meta name="referrer" content="no-referrer">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' blob: 'wasm-unsafe-eval' 'sha256-qQmhujevotiYZqqZ1pITQuCqVXYC7tTtsnHcPHsjtSA='; worker-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self' https://uzaywupafqbkgupnuege.supabase.co wss://uzaywupafqbkgupnuege.supabase.co; manifest-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' blob: 'wasm-unsafe-eval' 'sha256-7chpeus2Wb2dZHRE43CFaa1/yR4eEsuLmJxEn0bA8Eo='; worker-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self' https://uzaywupafqbkgupnuege.supabase.co wss://uzaywupafqbkgupnuege.supabase.co; manifest-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <link rel="icon" href="icon-192.png">
@@ -266,7 +266,7 @@ const sum = (a,f) => a.reduce((s,x)=>s+(f(x)||0),0);
 const S = {
   db:null, dl:null, dbState:"loading",
   loaded:{},
-  app:{}, journal:{}, aliments:{}, achats:[], dettes:[], phases:[], seancesHist:[], sante:{}, poids:{}, mesures:{}, tension:{}, riz:[], fixes:[], factures:[], depenses:[], stock:[], mois:{}, agenda:{}, notes:[], semaines:{}, dietHist:[],
+  app:{}, journal:{}, aliments:{}, achats:[], dettes:[], phases:[], seancesHist:[], sante:{}, poids:{}, mesures:{}, tension:{}, riz:[], fixes:[], factures:[], depenses:[], stock:[], dietes:[], mois:{}, agenda:{}, notes:[], semaines:{}, dietHist:[],
   view:"accueil", sheet:null,
   ui:{ agendaDay:today(), mois:monthOf(today()), poidsRange:60, dietTab:"jour", dietType:null, jourDiet:today(), typeArm:null, corpsTab:"poids", argentTab:"resume", ecoleWeek:mondayOf(today()), riz:{} }
 };
@@ -382,8 +382,20 @@ function poidsStats(){
 function allFoods(){ const d = S.app.diet; const F = Object.assign({}, (d && d.aliments) || {}, S.aliments || {}); Object.keys(F).forEach(k=>{ if (F[k] && F[k].masque) delete F[k]; }); return F; }
 function foodAny(id){ const d = S.app.diet; return ((d && d.aliments) || {})[id] || (S.aliments||{})[id]; }
 function food(id){ return foodAny(id); }
-function tplDay(type){ const D = S.app.diet; return D && D.jours && D.jours[type]; }
-function journalDraft(d, type){ const t = tplDay(type) || {repas:[]};
+// Diet par phase : chaque phase peut avoir sa diet (dietes/<id de phase>). Sans diet propre, une phase reprend
+// celle de la phase précédente qui en a une, sinon la diet de base (app/diet).
+const dieteDe = id => (S.dietes||[]).find(x=>x.id===id) || null;
+function dietPhase(ph){ if (!ph) return S.app.diet || null; const own = dieteDe(ph.id); if (own) return own;
+  const prev = (S.phases||[]).filter(p=>p.debut < ph.debut && dieteDe(p.id)).sort((a,b)=>a.debut<b.debut?1:-1)[0]; return prev ? dieteDe(prev.id) : (S.app.diet || null); }
+function phaseDu(d){ const L = (S.phases||[]).slice().sort((a,b)=>a.debut<b.debut?1:-1); return L.find(p=>p.debut<=d && (!p.fin || p.fin>=d)) || L.find(p=>p.debut<=d) || null; }
+const dietDe = d => dietPhase(phaseDu(d));
+// Diet affichée et modifiée dans l'onglet Diet : celle de la phase choisie (par défaut la phase en cours).
+const dietPhEdit = () => (S.phases||[]).find(p=>p.id===S.ui.dietPh) || phaseDu(today());
+const dietEdit = () => { const ph = dietPhEdit(); return ph && dieteDe(ph.id) ? dieteDe(ph.id) : dietPhase(ph); };
+const dietEditPath = () => { const D = dietEdit(); return D && D.id && dieteDe(D.id) ? "dietes/"+D.id : "app/diet"; };
+const dietNom = D => { const ph = D && D.id && dieteDe(D.id) ? (S.phases||[]).find(p=>p.id===D.id) : null; return ph ? "Diet "+phaseNom(ph) : (D && D.phase) || "Diet"; };
+function tplDay(type, d){ const D = d ? dietDe(d) : dietEdit(); return D && D.jours && D.jours[type]; }
+function journalDraft(d, type){ const t = tplDay(type, d) || {repas:[]};
   return {date:d, type, base:(t.repas||[]).map(r=>{ const m = mealMacros(r); return {kcal:m.kcal, p:m.p, g:m.g, l:m.l}; }), repas:(t.repas||[]).map((r,i)=>({id:"t"+i, heure:r.heure||"", nom:r.nom, note:r.note||"", items:(r.items||[]).map(x=>({a:x.a, q:x.q, etat:x.etat||""})), fait:false}))}; }
 function journalOf(d){ return S.journal[d] ? JSON.parse(JSON.stringify(S.journal[d])) : journalDraft(d, dayType(d)); }
 function journalStats(j){ const all = (j.repas||[]); const eaten = all.filter(r=>r.fait);
@@ -558,7 +570,7 @@ VIEWS.accueil = { title:"QG", body(){
   const sp = splitFor(t), dt = dayType(t);
   const P = poidsStats();
   const pToday = S.poids[t];
-  const dm = dayMacros(S.app.diet && S.app.diet.jours && S.app.diet.jours[dt]);
+  const dm = dayMacros(tplDay(dt, t));
   const agDoc = dayDoc(t), items = sortT(agDoc.taches.slice());
   const F = finance(moisBudget(t)); const due = dueSoon();
   const wk = weekDoc(mondayOf(t)).jours[String((dow(t)+6)%7)] || {};
@@ -841,15 +853,20 @@ VIEWS.corps = { title:"Corps", body(){
 /* ---------- DIET ---------- */
 VIEWS.diet = { title:"Diet", body(){
   let h = seg("dietTab", S.ui.dietTab, [["jour","Journal"],["plan","Template"],["riz","Cuisson"],["histo","Suivi"]]);
-  const D = S.app.diet;
+  const D = dietEdit();
   if (loading("app")) return h+'<div class="empty">Chargement…</div>';
   if (!D) return h+'<div class="empty">Ta diet n\'est pas encore dans l\'app. Demande à Claude de l\'ajouter.</div>';
   if (S.ui.dietTab==="jour") return h + journalView();
   if (S.ui.dietTab==="plan"){
+    const phE = dietPhEdit(), own = phE && dieteDe(phE.id), src = !own && phE ? (S.phases||[]).filter(p=>p.debut < phE.debut && dieteDe(p.id)).sort((a,b)=>a.debut<b.debut?1:-1)[0] : null;
+    if ((S.phases||[]).length) h += '<div class="row wrap-r" style="gap:6px">'+phasesTri().map(p=>'<button type="button" class="chip" style="border:0;cursor:pointer;'+(phE&&p.id===phE.id?'background:var(--accent);color:var(--on-accent)':'')+'" data-act="dietPh" data-k="'+p.id+'">'+esc(phaseNom(p))+(p.debut>today()?' (à venir)':phaseEnCours(p)?' (en cours)':'')+'</button>').join("")+'</div>';
+    if (phE && !own) h += '<section class="card"><span class="eyebrow">Diet de '+esc(phaseNom(phE))+'</span><div class="small">Cette phase n\'a pas encore sa propre diet : elle utilise '+(src ? 'celle de <b>'+esc(phaseNom(src))+'</b>' : 'ta diet de base')+'.</div>'+
+      '<div class="field"><label for="dp-src">Créer sa diet en partant de</label><select class="inp" id="dp-src">'+(S.phases||[]).filter(p=>dieteDe(p.id)).map(p=>'<option value="'+p.id+'"'+(src&&src.id===p.id?' selected':'')+'>Diet de '+esc(phaseNom(p))+'</option>').join("")+(S.app.diet?'<option value="base"'+(src?'':' selected')+'>Diet de base</option>':'')+'<option value="vide">Diet vide</option></select></div>'+
+      '<button class="btn pri full" data-act="dietCree" data-k="'+phE.id+'">Créer la diet de '+esc(phaseNom(phE))+'</button><div class="hint">La copie est indépendante : tu la modifies sans toucher à l\'autre.</div></section>';
     const ty = S.ui.dietType || dayType(today());
     const day = D.jours && D.jours[ty];
     const m = dayMacros(day);
-    h += '<section class="card"><div class="card-h"><span class="eyebrow">'+esc(D.phase||"Diet")+'</span>'+(D.majLe?'<span class="small muted">màj '+fShort(D.majLe)+'</span>':'')+'</div>'+seg("dietType", ty, DTYPES.map(([k,l])=>[k,l]));
+    h += '<section class="card"><div class="card-h"><span class="eyebrow">'+esc(dietNom(D))+'</span>'+(D.majLe?'<span class="small muted">màj '+fShort(D.majLe)+'</span>':'')+'</div>'+seg("dietType", ty, DTYPES.map(([k,l])=>[k,l]));
     h += '<div class="spread"><div><div class="big num">'+Math.round(m.kcal)+'</div><div class="small muted">kcal / jour</div></div><div class="grid3" style="flex:1;max-width:240px"><div class="stat"><span class="k">Prot.</span><span class="v num">'+Math.round(m.p)+'g</span></div><div class="stat"><span class="k">Gluc.</span><span class="v num">'+Math.round(m.g)+'g</span></div><div class="stat"><span class="k">Lip.</span><span class="v num">'+Math.round(m.l)+'g</span></div></div></div>';
     if (S.ui.noteEdit) h += '<div class="stack" style="gap:6px"><textarea class="inp" id="d-note" rows="3" placeholder="Commentaire sur ta diet">'+esc(D.note||"")+'</textarea><div class="row"><button class="btn ghost" data-act="noteEdit" data-k="0">Annuler</button><button class="btn pri grow" data-act="noteSave">Enregistrer</button></div></div>';
     else h += '<div class="small muted tap" data-act="noteEdit" data-k="1" style="cursor:pointer">'+(D.note ? esc(D.note)+' <span style="color:var(--accent)">Modifier</span>' : '<span style="color:var(--accent)">+ Ajouter un commentaire</span>')+'</div>';
@@ -975,10 +992,10 @@ const CUISSONS = { riz:{label:"Riz", cru:"rizjasmin", cuit:"rizjasmincuit", crul
 // Ratio cuit/cru d'un aliment cuisiné à l'avance (riz cuit, patates air fryer, poulet), sinon null.
 function cuitRatio(id){ if (!Object.values(CUISSONS).some(c=>c.cuit===id)) return null; const al = food(id); return al && al.ratio>0 ? al.ratio : null; }
 // Lignes de la template qui utilisent cet aliment cuit : la portion crue est la référence, le cuit suit la fournée.
-function cuissonLignes(kind, ratio){ const D = S.app.diet||{}, id = CUISSONS[kind].cuit, L = [];
+function cuissonLignes(kind, ratio){ const D = dietEdit()||{}, id = CUISSONS[kind].cuit, L = [];
   DTYPES.forEach(([ty,lab])=>(((D.jours||{})[ty]||{}).repas||[]).forEach(r=>(r.items||[]).forEach(i=>{ if (i.a===id) L.push({lab, repas:r.nom, cru:i.cru!=null ? i.cru : (ratio ? Math.round(i.q/ratio) : null), q:i.q}); })));
   return L; }
-function cuissonPortions(kind){ const D = S.app.diet||{}, id = CUISSONS[kind].cuit, out = {};
+function cuissonPortions(kind){ const D = dietEdit()||{}, id = CUISSONS[kind].cuit, out = {};
   DTYPES.forEach(([ty])=>{ (((D.jours||{})[ty]||{}).repas||[]).forEach(r=>(r.items||[]).forEach(i=>{ if (i.a===id && out[ty]==null) out[ty] = i.cru ?? null; })); });
   return out; }
 function rizCalc(){
@@ -1429,7 +1446,7 @@ function mealDraftItemsHtml(dr){
 function mealDraftTotal(){ const dr = S.sheet && S.sheet.draft; if (!dr) return; const m = mealMacros(dr); const el = document.getElementById("ri-tot");
   if (el) el.innerHTML = '<b class="num">'+Math.round(m.kcal)+' kcal</b> · P '+r1(m.p)+' · G '+r1(m.g)+' · L '+r1(m.l); }
 SHEETS.tplRepas = { html(ds){
-  const D = S.app.diet || {}, ty = ds.ty || "training", L = ((D.jours||{})[ty]||{}).repas || [], isNew = !(ds.i!=null && ds.i!=="");
+  const D = dietEdit() || {}, ty = ds.ty || "training", L = ((D.jours||{})[ty]||{}).repas || [], isNew = !(ds.i!=null && ds.i!=="");
   if (!S.sheet.draft) S.sheet.draft = isNew ? {heure:"", nom:"", items:[]} : JSON.parse(JSON.stringify(L[+ds.i]||{}));
   const dr = S.sheet.draft, autres = DTYPES.map(x=>x[0]).filter(k=>k!==ty), also = S.sheet.also || {};
   return '<h2 class="h2">'+(isNew?"Nouveau repas":esc(dr.nom))+' · template '+dtLab(ty).toLowerCase()+'</h2><div class="grid2" style="grid-template-columns:110px 1fr">'+fld("s-rh","Heure",dr.heure,'type="time"')+fld("s-rn","Repas",dr.nom,'placeholder="Collation"')+'</div>'+
@@ -1437,19 +1454,19 @@ SHEETS.tplRepas = { html(ds){
     (!isNew && !S.sheet.fp && !S.sheet.nf && L.length>1 ? '<div class="stack" style="gap:6px"><span class="small muted">Échanger le contenu avec</span><div class="row wrap-r" style="gap:6px">'+L.map((r,j)=>j===+ds.i ? '' : '<button type="button" class="btn sm" data-act="tplSwap" data-ty="'+ty+'" data-i="'+ds.i+'" data-j="'+j+'">'+esc((r.heure?r.heure+" · ":"")+r.nom)+'</button>').join("")+'</div><div class="hint">Les aliments et la note passent d\'un repas à l\'autre ; chaque repas garde son nom et son heure.</div></div>' : '')+(!S.sheet.fp && !S.sheet.nf ? fld("s-rnote","Note (facultatif)",dr.note||"",'placeholder="sans banane"')+autres.map(a=>{ const other = (((D.jours||{})[a]||{}).repas||[]).some(r=>r.nom===dr.nom); return '<label class="row small" style="gap:8px"><input type="checkbox" id="s-also-'+a+'" style="width:20px;height:20px"'+(also[a]?" checked":"")+'> Appliquer aussi au jour '+dtLab(a).toLowerCase()+(other?' (remplace « '+esc(dr.nom)+' »)':' (ajouté)')+'</label>'; }).join("") : '')+sheetBtns(!isNew); },
   async save(ds){ const dr = S.sheet.draft; syncDraft(); const n = document.getElementById("s-rnote"); if (n) dr.note = n.value.trim(); if (!dr.note) delete dr.note;
     dr.nom = (dr.nom||"").trim() || "Repas"; dr.items = dr.items.filter(x=>x.q>0); if (!dr.items.length) return toast("Ajoute au moins un aliment.", true);
-    const ty = ds.ty || "training", aussi = DTYPES.map(x=>x[0]).filter(k=>k!==ty && (document.getElementById("s-also-"+k)||{}).checked), both = aussi.length>0, D = JSON.parse(JSON.stringify(S.app.diet||{})); delete D.id; D.jours = D.jours || {};
+    const ty = ds.ty || "training", aussi = DTYPES.map(x=>x[0]).filter(k=>k!==ty && (document.getElementById("s-also-"+k)||{}).checked), both = aussi.length>0, D = JSON.parse(JSON.stringify(dietEdit()||{})); delete D.id; D.jours = D.jours || {};
     const crud = x => { const rc = cuitRatio(x.a); return rc ? {cru:x.cru!=null ? x.cru : Math.round(x.q/rc)} : {}; };
     const clean = {heure:dr.heure||"", nom:dr.nom, items:dr.items.map(x=>({a:x.a, q:x.q, ...(x.etat?{etat:x.etat}:{}), ...crud(x)})), ...(dr.note?{note:dr.note}:{})};
     const appliquer = (t, i) => { const R = ((D.jours[t] = D.jours[t] || {repas:[]}).repas = D.jours[t].repas || []); if (i!=null && i>=0) R[i] = clean; else R.push(clean); sortRepas(R); };
     const ancien = ds.i!=null && ds.i!=="" ? ((D.jours[ty]||{}).repas||[])[+ds.i] : null;
     appliquer(ty, ancien ? +ds.i : null);
     aussi.forEach(autre=>{ const R2 = (D.jours[autre]||{}).repas||[]; appliquer(autre, R2.findIndex(r=>r.nom===(ancien?ancien.nom:clean.nom))); });
-    D.majLe = today(); await put("app/diet", D);
+    D.majLe = today(); await put(dietEditPath(), D);
     const desc = clean.items.map(x=>{ const a = food(x.a)||{nom:x.a}; return a.nom+" "+x.q+uLab(a,x.q).trim(); }).join(", ");
     put("diet_historique/"+today()+"-"+uid().slice(-4), {date:today(), texte:"Template "+[ty].concat(aussi).map(k=>dtLab(k).toLowerCase()).join(" et ")+" : "+(ancien?"« "+clean.nom+" » modifié":"repas « "+clean.nom+" » ajouté")+" ("+(clean.heure?clean.heure+", ":"")+desc+")."}).catch(()=>{});
     toast("Template mise à jour"); },
-  async del(ds){ const ty = ds.ty || "training", D = JSON.parse(JSON.stringify(S.app.diet||{})); delete D.id; const R = (D.jours[ty]||{}).repas||[]; const r = R.splice(+ds.i,1)[0];
-    D.majLe = today(); await put("app/diet", D); put("diet_historique/"+today()+"-"+uid().slice(-4), {date:today(), texte:"Template "+dtLab(ty).toLowerCase()+" : repas « "+(r&&r.nom)+" » retiré."}).catch(()=>{}); toast("Repas retiré de la template"); } };
+  async del(ds){ const ty = ds.ty || "training", D = JSON.parse(JSON.stringify(dietEdit()||{})); delete D.id; const R = (D.jours[ty]||{}).repas||[]; const r = R.splice(+ds.i,1)[0];
+    D.majLe = today(); await put(dietEditPath(), D); put("diet_historique/"+today()+"-"+uid().slice(-4), {date:today(), texte:"Template "+dtLab(ty).toLowerCase()+" : repas « "+(r&&r.nom)+" » retiré."}).catch(()=>{}); toast("Repas retiré de la template"); } };
 SHEETS.repas = { html(ds){
   if (!S.sheet.draft){ const j = journalOf(S.ui.jourDiet); const r = ds.i!=null && ds.i!=="" ? j.repas[+ds.i] : null;
     S.sheet.draft = r ? JSON.parse(JSON.stringify(r)) : {heure:"", nom:"", items:[], fait:true}; }
@@ -1552,14 +1569,14 @@ function editDay(i, fn){
 
 /* ================= ACTIONS ================= */
 const ACT = {
-  async tplSwap(d){ const ty = d.ty, i = +d.i, j = +d.j, D = JSON.parse(JSON.stringify(S.app.diet||{})); delete D.id; const R = ((D.jours||{})[ty]||{}).repas||[]; if (!R[i] || !R[j]) return;
+  async tplSwap(d){ const ty = d.ty, i = +d.i, j = +d.j, D = JSON.parse(JSON.stringify(dietEdit()||{})); delete D.id; const R = ((D.jours||{})[ty]||{}).repas||[]; if (!R[i] || !R[j]) return;
     const a = R[i], b = R[j], ia = a.items, na = a.note; a.items = b.items; b.items = ia; if (b.note) a.note = b.note; else delete a.note; if (na) b.note = na; else delete b.note;
-    D.majLe = today(); closeSheet(); try { await put("app/diet", D); } catch(e){ return; }
+    D.majLe = today(); closeSheet(); try { await put(dietEditPath(), D); } catch(e){ return; }
     put("diet_historique/"+today()+"-"+uid().slice(-4), {date:today(), texte:"Template "+dtLab(ty).toLowerCase()+" : contenu de « "+a.nom+" » et « "+b.nom+" » échangé."}).catch(()=>{});
     toast("« "+a.nom+" » et « "+b.nom+" » échangés"); },
   noteEdit(d){ S.ui.noteEdit = d.k==="1"; render(); if (S.ui.noteEdit){ const e = document.getElementById("d-note"); if (e){ e.focus(); e.setSelectionRange(e.value.length, e.value.length); } } },
-  async noteSave(){ const v = val("d-note").trim(), D = JSON.parse(JSON.stringify(S.app.diet||{})); delete D.id; if (v) D.note = v; else delete D.note;
-    S.ui.noteEdit = false; S.app.diet = {...(S.app.diet||{}), note:v||undefined}; render(); try { await put("app/diet", D); toast("Commentaire enregistré"); } catch(e){} },
+  async noteSave(){ const v = val("d-note").trim(), D = JSON.parse(JSON.stringify(dietEdit()||{})); delete D.id; if (v) D.note = v; else delete D.note;
+    S.ui.noteEdit = false; render(); try { await put(dietEditPath(), D); toast("Commentaire enregistré"); } catch(e){} },
   notifSet(d){ const [a,b] = d.k.split("."); notifSave(d.k, !((notifCfg()[a]||{})[b])); },
   async pushOn(){ try {
       const perm = await Notification.requestPermission(); if (perm!=="granted"){ S.ui.pushSub = false; renderSheet(); return toast("Notifications refusées.", true); }
@@ -1584,6 +1601,11 @@ const ACT = {
   cuisson(d){ S.ui.cuisson = d.k; S.ui.riz = {}; render(); rizCalc(); },
   phaseSel(d){ S.ui.phase = d.k; render(); },
   seanceEdit(){ S.ui.seanceEdit = !S.ui.seanceEdit; render(); },
+  dietPh(d){ S.ui.dietPh = d.k; render(); },
+  async dietCree(d){ const ph = (S.phases||[]).find(p=>p.id===d.k); if (!ph) return; const v = val("dp-src");
+    const src = v==="vide" ? null : v==="base" ? S.app.diet : dieteDe(v), D = src ? JSON.parse(JSON.stringify(src)) : {jours:{}};
+    delete D.id; delete D.aliments; D.phase = phaseNom(ph); D.creeLe = today(); D.majLe = today(); if (src) D.copieDe = v==="base" ? "base" : v;
+    try { await put("dietes/"+ph.id, D); S.ui.dietPh = ph.id; toast("Diet de "+phaseNom(ph)+" créée"); } catch(e){} },
   progReload(){ hevyRoutinesLoad(true); progRendre(); },
   async seanceSet(d){ const day = d.d, tr = JSON.parse(JSON.stringify(S.app.training||{})); delete tr.id; const avant = dayType(day);
     const ch = {...(tr.changes||{})}; const c = tr.cycle;
@@ -1765,9 +1787,12 @@ document.addEventListener("submit", async e => {
       const cru = (S.aliments||{})[K.cru] || food(K.cru), cuitA = (S.aliments||{})[K.cuit];
       if (cru && r.ratio>0){ const R = x => Math.round(x/r.ratio*10)/10; const o = {...(cuitA||{nom:K.label+" cuit", unite:"g"}), kcal:Math.round(cru.kcal/r.ratio*10)/10, p:R(cru.p), g:R(cru.g), l:R(cru.l), ratio:Math.round(r.ratio*1000)/1000, majLe:today()}; delete o.id; await put("aliments/"+K.cuit, o); S.aliments = {...S.aliments, [K.cuit]:o}; }
       // 2) grammes cuits de la template = portion crue x ratio
-      const D = JSON.parse(JSON.stringify(S.app.diet||{})); delete D.id; let n = 0;
-      DTYPES.forEach(([ty])=>(((D.jours||{})[ty]||{}).repas||[]).forEach(m=>(m.items||[]).forEach(i=>{ if (i.a!==K.cuit) return; if (i.cru==null && cuitA && cuitA.ratio) i.cru = Math.round(i.q/cuitA.ratio); if (i.cru){ i.q = Math.round(i.cru*r.ratio); n++; } })));
-      if (n){ D.majLe = today(); await put("app/diet", D); }
+      // toutes les diets (base et par phase) suivent la nouvelle fournée
+      let n = 0;
+      for (const [path, D0] of [["app/diet", S.app.diet]].concat((S.dietes||[]).map(x=>["dietes/"+x.id, x]))){ if (!D0) continue;
+        const D = JSON.parse(JSON.stringify(D0)); delete D.id; let m0 = 0;
+        DTYPES.forEach(([ty])=>(((D.jours||{})[ty]||{}).repas||[]).forEach(m=>(m.items||[]).forEach(i=>{ if (i.a!==K.cuit) return; if (i.cru==null && cuitA && cuitA.ratio) i.cru = Math.round(i.q/cuitA.ratio); if (i.cru){ i.q = Math.round(i.cru*r.ratio); m0++; } })));
+        if (m0){ D.majLe = today(); await put(path, D); if (path===dietEditPath()) n = m0; else if (!n) n = m0; } }
       S.ui.riz = {}; toast("Fournée enregistrée · "+n+" portion"+(n>1?"s":"")+" de la template recalculée"+(n>1?"s":"")+" (×"+r.ratio.toFixed(2)+")"); return; }
   } catch(err){}
 });
@@ -2263,7 +2288,7 @@ function loadExt(){
 /* ================= SYNCHRO (Supabase) ================= */
 const SB_URL = "https://uzaywupafqbkgupnuege.supabase.co";
 const SB_KEY = "sb_publishable_o-WPy3WbBHjzq4tjvN2fEQ_hE4jk1Qb";
-const COLS = ["app","poids","mesures","tension","riz","fixes","factures","depenses","mois","agenda","notes","ecole_semaines","diet_historique","journal","aliments","achats","dettes","seances","sante","phases","stock"];
+const COLS = ["app","poids","mesures","tension","riz","fixes","factures","depenses","mois","agenda","notes","ecole_semaines","diet_historique","journal","aliments","achats","dettes","seances","sante","phases","stock","dietes"];
 const sb = window.supabase ? window.supabase.createClient(SB_URL, SB_KEY, {auth:{persistSession:true, autoRefreshToken:true, storageKey:"qg-auth"}}) : null;
 const Store = { rows:{}, subs:{}, uid:null,
   emit(col){ const docs = Object.keys(this.rows).filter(p=>p.startsWith(col+"/")).map(p=>{ const o=this.rows[p]; return {id:p.slice(col.length+1), exists:true, data:()=>o}; });
@@ -2368,7 +2393,7 @@ async function start(session){
 async function launch(session){
   if (started) return; started = true;
   Store.uid = session.user.id; S.db = dbAdapter; S.dbState = "ok"; S.dl = true;
-  COLS.forEach(c=>{ const m = {app:"app",poids:"poids",mesures:"mesures",tension:"tension",riz:"riz",fixes:"fixes",factures:"factures",depenses:"depenses",mois:"mois",agenda:"agenda",notes:"notes",ecole_semaines:"semaines",diet_historique:"dietHist",journal:"journal",aliments:"aliments",achats:"achats",dettes:"dettes",phases:"phases",seances:"seancesHist",sante:"sante",stock:"stock"}[c];
+  COLS.forEach(c=>{ const m = {app:"app",poids:"poids",mesures:"mesures",tension:"tension",riz:"riz",fixes:"fixes",factures:"factures",depenses:"depenses",mois:"mois",agenda:"agenda",notes:"notes",ecole_semaines:"semaines",diet_historique:"dietHist",journal:"journal",aliments:"aliments",achats:"achats",dettes:"dettes",phases:"phases",seances:"seancesHist",sante:"sante",stock:"stock",dietes:"dietes"}[c];
     const asMap = ["app","poids","mesures","tension","mois","agenda","ecole_semaines","journal","aliments","sante"].includes(c);
     sub(c, L => { S[m] = asMap ? byId(L) : L; }); });
   render();
@@ -2377,7 +2402,7 @@ async function launch(session){
   document.addEventListener("visibilitychange", () => { if (!document.hidden) Store.loadAll().then(loadExt).catch(()=>{}); });
 }
 /* ---------- mise à jour automatique de l'app ---------- */
-const APP_VERSION = "20261210192636";
+const APP_VERSION = "20261212215849";
 async function checkUpdate(){
   try { const r = await fetch(location.pathname, {cache:"reload"}); const t = await r.text();
     const m = /const APP_VERSION = "(\d+)"/.exec(t);
