@@ -11,7 +11,7 @@
 <meta name="theme-color" content="#09090b">
 <meta name="robots" content="noindex,nofollow">
 <meta name="referrer" content="no-referrer">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' blob: 'wasm-unsafe-eval' 'sha256-VGJtx92pTw0WrXeGUa4t15TCPSRfaInNbRFMcIpZ2X0='; worker-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self' https://uzaywupafqbkgupnuege.supabase.co wss://uzaywupafqbkgupnuege.supabase.co; manifest-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' blob: 'wasm-unsafe-eval' 'sha256-GEaYxMRtCYsYw9roTPt1LFlAMjr674XmsIXEKFVSyIc='; worker-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self' https://uzaywupafqbkgupnuege.supabase.co wss://uzaywupafqbkgupnuege.supabase.co; manifest-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <link rel="icon" href="icon-192.png">
@@ -784,21 +784,42 @@ function collerListe(){ const d = S.sheet.cpD, j = journalOf(d), L = j.repas||[]
   return L.map((r,i)=>{ const mm = mealMacros(r), on = S.sheet.cpI===i;
     return '<div class="meal tap" data-act="cpPick" data-i="'+i+'" style="cursor:pointer;border-radius:14px;padding:10px 12px;'+(on?'outline:2px solid var(--accent);background:var(--accent-soft)':'')+'"><div class="spread"><div class="row"><b class="num">'+esc(r.heure||"")+'</b><span style="font-weight:600">'+esc(r.nom)+'</span>'+(r.fait?'':' <span class="chip">pas coché</span>')+'</div><span class="small num">'+Math.round(mm.kcal)+' kcal</span></div>'+
       '<div class="small muted">'+(r.items||[]).map(it=>{ const a = food(it.a)||{nom:it.a,unite:"g"}; return esc(a.nom)+' '+it.q+uLab(a,it.q); }).join(" · ")+'</div></div>'; }).join(""); }
-const SHEET_COLLER = { html(){ const cible = S.ui.jourDiet || today(), jt = journalOf(cible);
-  if (!S.sheet.cpD) S.sheet.cpD = addDays(cible, -1);
-  return '<h2 class="h2">Copier un repas</h2><div class="small muted">Choisis le jour puis le repas à reprendre : il est ajouté tel quel au '+(cible===today()?"journal d\'aujourd\'hui":"journal du "+fShort(cible))+', aliments et grammes compris.</div>'+
+const SHEET_COLLER = { html(ds){ const cible = S.ui.jourDiet || today(), jt = journalOf(cible);
+  if (S.sheet.cpC==null) S.sheet.cpC = (ds && ds.c) || "jour";
+  if (!S.sheet.cpTy) S.sheet.cpTy = (ds && ds.ty) || S.ui.dietType || dayType(today());
+  if (!S.sheet.cpD) S.sheet.cpD = addDays(S.sheet.cpC==="tpl" ? today() : cible, -1);
+  const tpl = S.sheet.cpC==="tpl", ty = S.sheet.cpTy, TR = ((tplDay(ty)||{}).repas)||[];
+  let h = '<h2 class="h2">Copier un repas</h2>'+seg("cpCible", S.sheet.cpC, [["jour","Dans le journal"],["tpl","Dans la template"]])+
+    '<div class="small muted">Choisis le jour puis le repas à reprendre : il est copié tel quel, aliments et grammes compris'+(tpl ? ', dans '+esc(dietNom(dietEdit()))+'.' : ', dans le '+(cible===today()?"journal d\'aujourd\'hui":"journal du "+fShort(cible))+'.')+'</div>'+
     '<div class="row" style="gap:8px"><button type="button" class="icon-btn" data-act="cpDay" data-n="-1" aria-label="Jour précédent">‹</button><input class="inp grow" type="date" id="cp-date" value="'+S.sheet.cpD+'" max="'+today()+'"><button type="button" class="icon-btn" data-act="cpDay" data-n="1" aria-label="Jour suivant">›</button></div>'+
-    '<div id="cp-liste" class="stack" style="gap:8px">'+collerListe()+'</div>'+
-    '<div class="field"><label for="cp-ou">Où le mettre</label><select class="inp" id="cp-ou"><option value="">Nouveau repas</option>'+(jt.repas||[]).map((r,i)=>'<option value="'+i+'">Remplacer : '+esc((r.heure?r.heure+" · ":"")+r.nom)+'</option>').join("")+'</select></div>'+
-    '<label class="row" style="gap:8px"><input type="checkbox" id="cp-fait"'+(cible<=today()?' checked':'')+'> <span>Le cocher comme mangé</span></label>'+sheetBtns(false); },
+    '<div id="cp-liste" class="stack" style="gap:8px">'+collerListe()+'</div>';
+  if (tpl) h += '<div class="field"><label for="cp-ty">Jour de la template</label><select class="inp" id="cp-ty">'+DTYPES.map(([k,l])=>'<option value="'+k+'"'+(k===ty?' selected':'')+'>'+l+'</option>').join("")+'</select></div>'+
+    '<div class="field"><label for="cp-ou">Où le mettre</label><select class="inp" id="cp-ou"><option value="">Nouveau repas</option>'+TR.map((r,i)=>'<option value="'+i+'">Remplacer : '+esc((r.heure?r.heure+" · ":"")+r.nom)+'</option>').join("")+'</select></div>'+
+    '<div class="field"><label>Ajouter aussi en nouveau repas au jour</label><div class="row wrap-r" style="gap:12px">'+DTYPES.filter(([k])=>k!==ty).map(([k,l])=>'<label class="row" style="gap:6px"><input type="checkbox" id="cp-also-'+k+'"> '+l+'</label>').join("")+'</div></div>';
+  else h += '<div class="field"><label for="cp-ou">Où le mettre</label><select class="inp" id="cp-ou"><option value="">Nouveau repas</option>'+(jt.repas||[]).map((r,i)=>'<option value="'+i+'">Remplacer : '+esc((r.heure?r.heure+" · ":"")+r.nom)+'</option>').join("")+'</select></div>'+
+    '<label class="row" style="gap:8px"><input type="checkbox" id="cp-fait"'+(cible<=today()?' checked':'')+'> <span>Le cocher comme mangé</span></label>';
+  return h+sheetBtns(false); },
   async save(){ const src = (journalOf(S.sheet.cpD).repas||[])[S.sheet.cpI]; if (!src) return toast("Choisis un repas à copier.", true);
-    const cible = S.ui.jourDiet || today(), j = journalOf(cible), ou = val("cp-ou"), fait = !!(document.getElementById("cp-fait")||{}).checked;
-    const items = JSON.parse(JSON.stringify(src.items||[]));
+    const ou = val("cp-ou"), items = JSON.parse(JSON.stringify(src.items||[]));
+    if (S.sheet.cpC==="tpl"){
+      // Template : les aliments cuisinés à l'avance gardent leur portion crue pour suivre les prochaines fournées.
+      const T = items.map(i=>{ const o = {a:i.a, q:i.q}; if (i.etat) o.etat = i.etat; const rt = cuitRatio(i.a); if (rt) o.cru = Math.round(i.q/rt); else if (i.cru!=null) o.cru = i.cru; return o; });
+      const ty = S.sheet.cpTy, D = JSON.parse(JSON.stringify(dietEdit()||{})); delete D.id; D.jours = D.jours || {};
+      const meal = {nom:src.nom, heure:src.heure||"", items:T}; if (src.note) meal.note = src.note;
+      const aussi = DTYPES.map(x=>x[0]).filter(k=>k!==ty && (document.getElementById("cp-also-"+k)||{}).checked), L0 = ((D.jours[ty] = D.jours[ty] || {repas:[]}).repas = D.jours[ty].repas || []);
+      let txt;
+      if (ou!=="" && L0[+ou]){ txt = "« "+L0[+ou].nom+" » remplacé par « "+src.nom+" » du "+fShort(S.sheet.cpD); L0[+ou] = {...meal, heure:L0[+ou].heure||meal.heure}; }
+      else { txt = "repas « "+src.nom+" » ajouté (copié du "+fShort(S.sheet.cpD)+")"; L0.push(meal); sortRepas(L0); }
+      aussi.forEach(k=>{ const L = ((D.jours[k] = D.jours[k] || {repas:[]}).repas = D.jours[k].repas || []); L.push(JSON.parse(JSON.stringify(meal))); sortRepas(L); });
+      D.majLe = today(); await put(dietEditPath(), D);
+      put("diet_historique/"+today()+"-"+uid().slice(-4), {date:today(), texte:"Template "+[ty].concat(aussi).map(k=>dtLab(k).toLowerCase()).join(" et ")+" : "+txt+"."}).catch(()=>{});
+      S.ui.dietType = ty; toast("Repas copié dans la template "+dtLab(ty).toLowerCase()); return; }
+    const cible = S.ui.jourDiet || today(), j = journalOf(cible), fait = !!(document.getElementById("cp-fait")||{}).checked;
     if (ou!=="" && j.repas[+ou]){ const r = j.repas[+ou]; j.repas[+ou] = {...r, nom:src.nom, note:src.note||"", items, fait, mod:true}; }
     else j.repas.push({id:uid(), heure:src.heure||"", nom:src.nom, note:src.note||"", items, fait, ajoute:true});
     sortRepas(j.repas); await saveJournal(cible, j); toast("Repas copié du "+fShort(S.sheet.cpD)); } };
 if (window.__cpCh) document.removeEventListener("change", window.__cpCh);
-window.__cpCh = e => { if (!S.sheet || S.sheet.type!=="coller" || e.target.id!=="cp-date" || !e.target.value) return; S.sheet.cpD = e.target.value; S.sheet.cpI = null; const b = document.getElementById("cp-liste"); if (b) b.innerHTML = collerListe(); };
+window.__cpCh = e => { if (!S.sheet || S.sheet.type!=="coller") return; if (e.target.id==="cp-ty"){ S.sheet.cpTy = e.target.value; return renderSheet(); } if (e.target.id!=="cp-date" || !e.target.value) return; S.sheet.cpD = e.target.value; S.sheet.cpI = null; const b = document.getElementById("cp-liste"); if (b) b.innerHTML = collerListe(); };
 document.addEventListener("change", window.__cpCh);
 const SHEET_PROG = { html(){ if (!S.sheet.prog) S.sheet.prog = progInit(today()); hevyRoutinesLoad();
   return '<h2 class="h2">Programme de la semaine</h2><div class="small muted">Choisis la séance Hevy et le jour diet de chaque jour. Tu peux toujours changer un jour précis depuis « Changer ».</div>'+
@@ -897,7 +918,7 @@ VIEWS.diet = { title:"Diet", body(){
       return '<div class="meal tap" data-act="sheet" data-s="tplRepas" data-ty="'+ty+'" data-i="'+ri+'" style="cursor:pointer"><div class="spread"><div class="row"><b class="num">'+esc(r.heure||"")+'</b><span style="font-weight:600">'+esc(r.nom)+'</span></div><span class="small num">'+Math.round(mm.kcal)+' kcal</span></div>'+
         (r.items||[]).map(it=>{ const a=food(it.a)||{nom:it.a,unite:"g"}; const im=itemMacros(it); return '<div class="food"><span>'+esc(a.nom)+(it.etat?' <span class="muted small">('+esc(it.etat)+')</span>':'')+'</span><span class="g num">'+(it.cru!=null && cuitRatio(it.a) ? Math.round(it.cru)+' g cru <span class="muted small">('+it.q+' g cuit)</span>' : it.q+uLab(a,it.q))+'</span><span class="k num small">'+Math.round(im.kcal)+' kcal</span></div>'; }).join("")+
         '<div class="macros"><span>P <b class="num">'+r1(mm.p)+'</b></span><span>G <b class="num">'+r1(mm.g)+'</b></span><span>L <b class="num">'+r1(mm.l)+'</b></span>'+(r.note?'<span>'+esc(r.note)+'</span>':'')+'</div></div>'; }).join("")+'</section>';
-    h += '<button class="btn full" data-act="sheet" data-s="tplRepas" data-ty="'+ty+'">+ Ajouter un repas au jour '+dtLab(ty).toLowerCase()+'</button>';
+    h += '<div class="row"><button class="btn grow" data-act="sheet" data-s="tplRepas" data-ty="'+ty+'">+ Ajouter un repas</button><button class="btn grow" data-act="sheet" data-s="coller" data-c="tpl" data-ty="'+ty+'">Copier un repas</button></div>';
     h += '<div class="hint" style="text-align:center">Touche un repas pour le modifier. Chaque changement est noté dans l\'historique (onglet Suivi). Tes journaux déjà commencés ne changent pas.</div>';
     return h;
   }
@@ -1630,6 +1651,7 @@ const ACT = {
     delete D.id; delete D.aliments; D.phase = phaseNom(ph); D.creeLe = today(); D.majLe = today(); if (src) D.copieDe = v==="base" ? "base" : v;
     try { await put("dietes/"+ph.id, D); S.ui.dietPh = ph.id; toast("Diet de "+phaseNom(ph)+" créée"); } catch(e){} },
   progReload(){ hevyRoutinesLoad(true); progRendre(); },
+  cpCible(d){ S.sheet.cpC = d.k; renderSheet(); },
   cpPick(d){ S.sheet.cpI = +d.i; const b = document.getElementById("cp-liste"); if (b) b.innerHTML = collerListe(); },
   cpDay(d){ const n = addDays(S.sheet.cpD, +d.n); if (n > today()) return; S.sheet.cpD = n; S.sheet.cpI = null; const e = document.getElementById("cp-date"); if (e) e.value = n; const b = document.getElementById("cp-liste"); if (b) b.innerHTML = collerListe(); },
   async seanceSet(d){ const day = d.d, tr = JSON.parse(JSON.stringify(S.app.training||{})); delete tr.id; const avant = dayType(day);
@@ -2427,7 +2449,7 @@ async function launch(session){
   document.addEventListener("visibilitychange", () => { if (!document.hidden) Store.loadAll().then(loadExt).catch(()=>{}); });
 }
 /* ---------- mise à jour automatique de l'app ---------- */
-const APP_VERSION = "20261215102835";
+const APP_VERSION = "20261216132518";
 async function checkUpdate(){
   try { const r = await fetch(location.pathname, {cache:"reload"}); const t = await r.text();
     const m = /const APP_VERSION = "(\d+)"/.exec(t);
