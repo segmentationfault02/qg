@@ -11,7 +11,7 @@
 <meta name="theme-color" content="#09090b">
 <meta name="robots" content="noindex,nofollow">
 <meta name="referrer" content="no-referrer">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' blob: 'wasm-unsafe-eval' 'sha256-p9ZaKmKjUsvtBMJULUrNzJ2s/iWSmAQVONO/0B26H1c='; worker-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self' https://uzaywupafqbkgupnuege.supabase.co wss://uzaywupafqbkgupnuege.supabase.co; manifest-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' blob: 'wasm-unsafe-eval' 'sha256-wsg8DGewr/5sj45BGF9iyRxgm3dCOpHSyjjpkqaxWTs='; worker-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self' https://uzaywupafqbkgupnuege.supabase.co wss://uzaywupafqbkgupnuege.supabase.co; manifest-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <link rel="icon" href="icon-192.png">
@@ -941,8 +941,9 @@ function palHtml(){ const c = palCfg();
         DTYPES.map(([k])=>'<td class="num">'+(x.g&&x.g[k]!=null?Math.round(x.g[k]):'–')+'</td>').join("")+
         '<td class="num">'+(x.poids!=null?kg(x.poids)+' kg':'–')+(dP!=null?'<br><span class="small '+(dP>0?'down':'up')+'">'+(dP>0?'+':'')+kg(dP)+'/sem</span>':'')+'</td></tr>'; }).join("")+
     '</tbody></table></div>'; }
-  if (dernier && c.cible){ const pNow = palPoids(today());
-    if (pNow!=null && dernier.poids!=null){ const sem = Math.max(1, palJ(today(), dernier.date))/7, v = (pNow-dernier.poids)/sem;
+  if (dernier && c.cible){ const pNow = palPoids(today()), nj = palJ(today(), dernier.date);
+    if (nj < 5) h += '<div class="hint">Palier '+L.length+' appliqué '+(nj<=0?"aujourd'hui":"il y a "+nj+" j")+'. Il faut environ une semaine de pesées avant de pouvoir juger la tendance.</div>';
+    else if (pNow!=null && dernier.poids!=null){ const sem = nj/7, v = (pNow-dernier.poids)/sem;
       h += '<div class="hint">Depuis le palier '+L.length+' ('+fShort(dernier.date)+') : <b>'+(v>0?'+':'')+kg(v)+' kg / semaine</b> pour une cible de '+kg(c.cible)+'. '+
         (v < c.cible*0.5 ? 'En dessous : le palier suivant se justifie.' : v > c.cible*1.8 ? 'Au-dessus : tu peux tenir ce palier plus longtemps.' : 'Dans la cible.')+'</div>'; } }
   return h+'</section>'; }
@@ -2559,7 +2560,7 @@ async function launch(session){
   document.addEventListener("visibilitychange", () => { if (!document.hidden) Store.loadAll().then(loadExt).catch(()=>{}); });
 }
 /* ---------- mise à jour automatique de l'app ---------- */
-const APP_VERSION = "20261218202212";
+const APP_VERSION = "20261218202740";
 async function checkUpdate(){
   try { const r = await fetch(location.pathname, {cache:"reload"}); const t = await r.text();
     const m = /const APP_VERSION = "(\d+)"/.exec(t);
