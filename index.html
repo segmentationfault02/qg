@@ -11,7 +11,7 @@
 <meta name="theme-color" content="#09090b">
 <meta name="robots" content="noindex,nofollow">
 <meta name="referrer" content="no-referrer">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' blob: 'wasm-unsafe-eval' 'sha256-m1yoyj4I8A6ORi2quFZaKjzOQiIHDCIm3C+JI//Edng='; worker-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self' https://uzaywupafqbkgupnuege.supabase.co wss://uzaywupafqbkgupnuege.supabase.co; manifest-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' blob: 'wasm-unsafe-eval' 'sha256-rDVF4CeVY8VdB1+HfpdpJ2XocrVGRnkzT5pLUs9K/9o='; worker-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self' https://uzaywupafqbkgupnuege.supabase.co wss://uzaywupafqbkgupnuege.supabase.co; manifest-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <link rel="icon" href="icon-192.png">
@@ -691,7 +691,8 @@ const errMsg = e => ERRS[e.message] || (/^ojp_/.test(e.message) ? "Le service de
 const hhmm = iso => iso ? new Date(iso).toLocaleTimeString("fr-CH",{hour:"2-digit",minute:"2-digit"}) : "";
 const delayMin = p => p && p.estime && p.prevu ? Math.round((new Date(p.estime)-new Date(p.prevu))/60000) : 0;
 
-function hevyDossier(dateS){ const tr = S.app.training||{}; const b = tr.hevyBascule, v = semaineFor(dateS); if (v && v.dossier) return v.dossier; return (b && b.date && dateS>=b.date) ? b.dossier : (tr.hevyDossier||"Degraissage H"); }
+function hevyDossier(dateS){ const tr = S.app.training||{}; const b = tr.hevyBascule, cy = cycActive(dateS), v = semActive(dateS);
+  if (cy && cy.dossier) return cy.dossier; if (v && v.dossier) return v.dossier; return (b && b.date && dateS>=b.date) ? b.dossier : (tr.hevyDossier||"Degraissage H"); }
 S.hevy = {}; S.live = {};
 function loadHevy(dateS, nom, force){
   const key = dateS+"|"+nom; const h = S.hevy[key];
@@ -778,7 +779,7 @@ function progInit(depuis){ const v = semaineFor(depuis), lun = mondayOf(depuis),
   P.cs = c ? c.seances.slice() : ["Repos","Repos","Repos","Repos","Repos","Repos","Repos","Repos"];
   P.cd = c ? (c.seances.map((x,i)=>((c.diet||[])[i])||"auto")) : P.cs.map(()=>"auto");
   P.cDebut = c && cycActive(depuis) ? depuis : depuis;
-  P.dossier = (v && v.dossier) || hevyDossier(depuis); return P; }
+  P.dossier = (cycActive(depuis) && c && c.dossier) || (v && v.dossier) || hevyDossier(depuis); return P; }
 // Liste des séances proposées : celles du dossier Hevy choisi, plus celles déjà utilisées.
 function progSeances(){ const P = S.sheet.prog, R = S.hevyR, dos = R && R.data ? R.data.dossiers || [] : [];
   const D = dos.find(x=>x.titre.toLowerCase()===String(P.dossier||"").toLowerCase()), L = (D ? D.seances : []).slice();
@@ -868,7 +869,7 @@ const SHEET_PROG = { html(){ if (!S.sheet.prog) S.sheet.prog = progInit(today())
     const ch = {...(tr.changes||{})}; Object.keys(ch).forEach(k=>{ if (k >= depuis) delete ch[k]; }); tr.changes = ch;
     if (P.mode === "cycle"){
       if (P.cs.every(n=>String(n).toLowerCase()==="repos")) return toast("Mets au moins une séance dans le cycle.", true);
-      tr.cycle = {debut:depuis, seances:P.cs.slice(), diet:P.cd.slice(), recalages:[{src:"init", date:depuis, index:0}]};
+      tr.cycle = {debut:depuis, dossier:P.dossier||null, seances:P.cs.slice(), diet:P.cd.slice(0,P.cs.length), recalages:[{src:"init", date:depuis, index:0}]};
       tr.semaines = (tr.semaines||[]).filter(v=>v.depuis < depuis);
       S.app.training = {...S.app.training, cycle:tr.cycle, semaines:tr.semaines, changes:ch}; }
     else {
@@ -2620,7 +2621,7 @@ async function launch(session){
   document.addEventListener("visibilitychange", () => { if (!document.hidden) Store.loadAll().then(loadExt).catch(()=>{}); });
 }
 /* ---------- mise à jour automatique de l'app ---------- */
-const APP_VERSION = "20261218210547";
+const APP_VERSION = "20261218220623";
 async function checkUpdate(){
   try { const r = await fetch(location.pathname, {cache:"reload"}); const t = await r.text();
     const m = /const APP_VERSION = "(\d+)"/.exec(t);
