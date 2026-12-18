@@ -11,7 +11,7 @@
 <meta name="theme-color" content="#09090b">
 <meta name="robots" content="noindex,nofollow">
 <meta name="referrer" content="no-referrer">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' blob: 'wasm-unsafe-eval' 'sha256-6KXYu12S19U1z0eX1/kjLCZ1lfAn1OpDwzKqoGj793s='; worker-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self' https://uzaywupafqbkgupnuege.supabase.co wss://uzaywupafqbkgupnuege.supabase.co; manifest-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' blob: 'wasm-unsafe-eval' 'sha256-IvNu+RsYRglRynlpE2Dzu3EJ53QF7om3VIIBSVIO3Uw='; worker-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self' https://uzaywupafqbkgupnuege.supabase.co wss://uzaywupafqbkgupnuege.supabase.co; manifest-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <link rel="icon" href="icon-192.png">
@@ -928,7 +928,8 @@ function palHtml(){ const c = palCfg();
     '<button class="btn pri full" data-act="sheet" data-s="palCfg">Régler les paliers</button></section>';
   const G = palGluc(), K = palKcal(), L = palListe(), pr = palProchain(), reste = pr ? palJ(pr, today()) : null, dernier = L[L.length-1];
   let h = '<section class="card"><div class="card-h"><span class="eyebrow">Paliers</span><button class="btn sm ghost" data-act="sheet" data-s="palCfg">Réglages</button></div>';
-  h += '<div class="small muted">+'+plN(c.pas)+' g de glucides les jours high, +'+plN(palCible(c,"off"))+' g les autres, toutes les '+plN(c.jours)+' j.</div>';
+  const phE = dietPhEdit();
+  h += '<div class="small muted">+'+plN(c.pas)+' g de glucides les jours high, +'+plN(palCible(c,"off"))+' g les autres, toutes les '+plN(c.jours)+' j.'+(phE?' Diet de <b>'+esc(phaseNom(phE))+'</b>.':'')+'</div>';
   h += '<div class="grid3">'+DTYPES.map(([k,lab])=>'<div class="stat"><span class="k">'+lab+'</span><span class="v num">'+(G[k]==null?'–':Math.round(G[k])+' g')+'</span><span class="small muted num">'+(K[k]==null?'':Math.round(K[k])+' kcal')+'</span></div>').join("")+'</div>';
   h += pr ? '<div class="row wrap-r" style="gap:10px;align-items:center"><div class="grow small" style="min-width:150px">'+(reste<=0
       ? '<b>Palier '+(L.length+1)+' à faire</b> <span class="muted">· prévu le '+fShort(pr)+'</span>'
@@ -1562,9 +1563,12 @@ SHEETS.palier = { html(){ const c = palCfg(); if (!c) return '<h2 class="h2">Pal
   const G = palGluc(), n = palListe().length+1;
   if (!S.sheet.pl){ S.sheet.pl = {}; DTYPES.forEach(([k])=>{ const S0 = palSources(k), cible = palCible(c,k);
     S.sheet.pl[k] = {cible, src:S0.length?S0[0].k:"", q:S0.length?palQpourG(S0[0],cible):0}; }); }
-  const phE = dietPhEdit(), ph0 = phaseDu(today()), horsPhase = phE && ph0 && phE.id !== ph0.id;
+  const phE = dietPhEdit(), PH = (S.phases||[]).filter(x=>dieteDe(x.id)), der = palListe()[palListe().length-1];
+  const autre = der && der.phase && phE && der.phase !== phE.id ? (S.phases||[]).find(x=>x.id===der.phase) : null;
   return '<h2 class="h2">Palier '+n+'</h2>'+
-    (horsPhase ? '<div class="hint" style="border-color:var(--accent)">Attention : tu es sur la diet de <b>'+esc(phaseNom(phE))+'</b>, pas celle de la phase en cours (<b>'+esc(phaseNom(ph0))+'</b>). Change de phase dans Diet › Template si ce n\'est pas voulu.</div>' : '')+
+    (PH.length > 1 ? '<div class="field"><label for="pl-ph">Diet à faire monter</label><select class="inp" id="pl-ph">'+
+      PH.map(x=>'<option value="'+esc(x.id)+'"'+(phE&&x.id===phE.id?' selected':'')+'>'+esc(phaseNom(x))+(phaseEnCours(x)?' · en cours':x.debut>today()?' · à partir du '+fShort(x.debut):' · terminée')+'</option>').join("")+'</select>'+
+      (autre ? '<div class="small muted" style="margin-top:4px">Le palier précédent a été appliqué à <b>'+esc(phaseNom(autre))+'</b>.</div>' : '')+'</div>' : '')+
     '<div class="small muted">Choisis l\'aliment qui porte la hausse pour chaque type de jour. Les grammes sont pré-calculés pour atteindre la cible, tu peux les changer.</div>'+
     DTYPES.map(([k,lab])=>{ const S0 = palSources(k), r = S.sheet.pl[k], src = S0.find(x=>x.k===r.src) || S0[0];
       if (!S0.length) return '<div class="field"><label>'+lab+'</label><div class="small muted">Aucun aliment glucidique dans cette template.</div></div>';
@@ -1575,6 +1579,7 @@ SHEETS.palier = { html(){ const c = palCfg(); if (!c) return '<h2 class="h2">Pal
         '<span class="small muted grow" id="pl-r-'+k+'">+'+Math.round(ajout)+' g de glucides · '+(src?plN(src.q)+' → '+plN(apres)+' '+esc(src.unite)+(src.cuisson?' (= '+plN(Math.round(apres*src.ratio))+' g cuit)':''):'')+'</span></div></div>'; }).join("")+
     '<div class="hint">La hausse est écrite dans la template de '+esc(dietNom(dietEdit()))+', notée dans l\'historique, et le palier est enregistré avec ton poids moyen des 7 derniers jours. Tes journaux déjà remplis ne bougent pas.</div>'+sheetBtns(false); },
   async save(){ const c = palCfg(); if (!c) return;
+    const ph = val("pl-ph"); if (ph && ph !== (dietPhEdit()||{}).id){ S.ui.dietPh = ph; S.sheet.pl = null; renderSheet(); render(); return toast("Diet changée : vérifie les aliments puis valide.", true); }
     const avant = palGluc(), kavant = palKcal();
     const D = JSON.parse(JSON.stringify(dietEdit()||{})); delete D.id; D.jours = D.jours || {};
     const txt = [];
@@ -1590,7 +1595,7 @@ SHEETS.palier = { html(){ const c = palCfg(); if (!c) return '<h2 class="h2">Pal
     const n = palListe().length+1;
     put("diet_historique/"+today()+"-"+uid().slice(-4), {date:today(), texte:"Palier "+n+" : "+txt.join(" ; ")+"."}).catch(()=>{});
     const g = palGluc(), kc = palKcal();
-    await put("app/paliers", {...c, L:(c.L||[]).concat([{n, date:today(), g, kcal:kc, avant, kavant, poids:palPoids(today()), txt:txt.join(" ; ")}])});
+    await put("app/paliers", {...c, L:(c.L||[]).concat([{n, date:today(), phase:(dietPhEdit()||{}).id||null, g, kcal:kc, avant, kavant, poids:palPoids(today()), txt:txt.join(" ; ")}])});
     toast("Palier "+n+" appliqué"); } };
 // Recalcul en direct dans la fiche d'un palier.
 if (window.__plIn) { document.removeEventListener("input", window.__plIn); document.removeEventListener("change", window.__plIn); }
@@ -2562,7 +2567,7 @@ async function launch(session){
   document.addEventListener("visibilitychange", () => { if (!document.hidden) Store.loadAll().then(loadExt).catch(()=>{}); });
 }
 /* ---------- mise à jour automatique de l'app ---------- */
-const APP_VERSION = "20261218203305";
+const APP_VERSION = "20261218203954";
 async function checkUpdate(){
   try { const r = await fetch(location.pathname, {cache:"reload"}); const t = await r.text();
     const m = /const APP_VERSION = "(\d+)"/.exec(t);
