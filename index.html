@@ -11,7 +11,7 @@
 <meta name="theme-color" content="#09090b">
 <meta name="robots" content="noindex,nofollow">
 <meta name="referrer" content="no-referrer">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' blob: 'wasm-unsafe-eval' 'sha256-GEaYxMRtCYsYw9roTPt1LFlAMjr674XmsIXEKFVSyIc='; worker-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self' https://uzaywupafqbkgupnuege.supabase.co wss://uzaywupafqbkgupnuege.supabase.co; manifest-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' blob: 'wasm-unsafe-eval' 'sha256-AZA0g2oGWh5hO0/1WllaXcqDZJipFKJXnnn/Xbcinvc='; worker-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self' https://uzaywupafqbkgupnuege.supabase.co wss://uzaywupafqbkgupnuege.supabase.co; manifest-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <link rel="icon" href="icon-192.png">
@@ -893,6 +893,54 @@ VIEWS.corps = { title:"Corps", body(){
   return h;
 }};
 
+
+/* ---------- paliers de prise de masse ---------- */
+// Un palier = une hausse de glucides, appliquée directement dans la template de la phase.
+// La config et l'historique vivent dans app/paliers ; les grammes se lisent dans les repas eux-mêmes.
+const plN = n => n==null ? "–" : Number(n).toLocaleString("fr-CH",{maximumFractionDigits:1});
+const palJ = (a,b) => Math.round((parseYmd(a)-parseYmd(b))/86400000);
+const palCfg = () => S.app.paliers || null;
+const palListe = () => ((palCfg()||{}).L || []).slice().sort((a,b)=>a.date<b.date?-1:1);
+const PAL_DEF = {pas:40, jours:14, part:{off:0.5, training:0.5, high:1}, debut:null, cible:0.3, L:[]};
+const palCible = (c, ty) => Math.round(c.pas * (c.part&&c.part[ty]!=null ? c.part[ty] : 1));
+function palGluc(d){ const D = d ? dietDe(d) : dietEdit(); const out = {};
+  DTYPES.forEach(([k])=>{ const j = D && D.jours && D.jours[k]; out[k] = j ? dayMacros(j).g : null; }); return out; }
+function palKcal(d){ const D = d ? dietDe(d) : dietEdit(); const out = {};
+  DTYPES.forEach(([k])=>{ const j = D && D.jours && D.jours[k]; out[k] = j ? dayMacros(j).kcal : null; }); return out; }
+function palProchain(){ const c = palCfg(); if (!c || !c.debut) return null;
+  const L = palListe(); return L.length ? addDays(L[L.length-1].date, c.jours) : c.debut; }
+// Aliments d'une template qui portent des glucides, repas par repas.
+function palSources(ty){ const D = dietEdit(), R = ((D&&D.jours&&D.jours[ty])||{}).repas || [], out = [];
+  R.forEach((r,ri)=>(r.items||[]).forEach((it,ii)=>{ const a = food(it.a); if (!a || !(a.g > 12)) return;
+    out.push({k:ri+":"+ii, ri, ii, nom:(a.nom||it.a), repas:r.nom||("Repas "+(ri+1)), q:it.q, g100:a.g, unite:a.unite||"g"}); }));
+  return out; }
+const palQpourG = (src, g) => src && src.g100 ? Math.max(1, Math.round(g/src.g100*100)) : 0;
+function palPoids(dateS){ const a = avg7(poidsSorted(), dateS); return a==null ? null : Math.round(a*10)/10; }
+function palHtml(){ const c = palCfg();
+  if (!c) return '<section class="card"><span class="eyebrow">Paliers</span>'+
+    '<div class="small">Monte tes glucides par marches régulières au lieu de retoucher les repas à la main. Tu règles le pas et la cadence une fois, et à chaque échéance l\'app te propose la hausse, l\'applique dans la template et note où tu en es.</div>'+
+    '<button class="btn pri full" data-act="sheet" data-s="palCfg">Régler les paliers</button></section>';
+  const G = palGluc(), K = palKcal(), L = palListe(), pr = palProchain(), reste = pr ? palJ(pr, today()) : null, dernier = L[L.length-1];
+  let h = '<section class="card"><div class="card-h"><span class="eyebrow">Paliers</span><button class="btn sm ghost" data-act="sheet" data-s="palCfg">Réglages</button></div>';
+  h += '<div class="small muted">+'+plN(c.pas)+' g de glucides les jours high, +'+plN(palCible(c,"off"))+' g les autres, toutes les '+plN(c.jours)+' j.</div>';
+  h += '<div class="grid3">'+DTYPES.map(([k,lab])=>'<div class="stat"><span class="k">'+lab+'</span><span class="v num">'+(G[k]==null?'–':Math.round(G[k])+' g')+'</span><span class="small muted num">'+(K[k]==null?'':Math.round(K[k])+' kcal')+'</span></div>').join("")+'</div>';
+  h += pr ? '<div class="row wrap-r" style="gap:10px;align-items:center"><div class="grow small" style="min-width:150px">'+(reste<=0
+      ? '<b>Palier '+(L.length+1)+' à faire</b> <span class="muted">· prévu le '+fShort(pr)+'</span>'
+      : 'Palier '+(L.length+1)+' le <b>'+fShort(pr)+'</b> <span class="muted">· dans '+reste+' j</span>')+'</div>'+
+    '<button class="btn '+(reste<=0?'pri':'')+'" data-act="sheet" data-s="palier" style="flex:none">Faire le palier</button></div>' : '';
+  if (L.length){ h += '<div class="tbl-wrap"><table class="tbl"><thead><tr><th>Palier</th><th>Low</th><th>Med</th><th>High</th><th>Poids</th></tr></thead><tbody>'+
+    L.slice().reverse().map((x,i)=>{ const n = L.length-i, av = L[L.length-i-2];
+      const dP = av && x.poids!=null && av.poids!=null ? (x.poids-av.poids)/(Math.max(1,palJ(x.date, av.date))/7) : null;
+      return '<tr><td>'+n+'<br><span class="muted small">'+fShort(x.date)+'</span></td>'+
+        DTYPES.map(([k])=>'<td class="num">'+(x.g&&x.g[k]!=null?Math.round(x.g[k]):'–')+'</td>').join("")+
+        '<td class="num">'+(x.poids!=null?kg(x.poids)+' kg':'–')+(dP!=null?'<br><span class="small '+(dP>0?'down':'up')+'">'+(dP>0?'+':'')+kg(dP)+'/sem</span>':'')+'</td></tr>'; }).join("")+
+    '</tbody></table></div>'; }
+  if (dernier && c.cible){ const pNow = palPoids(today());
+    if (pNow!=null && dernier.poids!=null){ const sem = Math.max(1, palJ(today(), dernier.date))/7, v = (pNow-dernier.poids)/sem;
+      h += '<div class="hint">Depuis le palier '+L.length+' ('+fShort(dernier.date)+') : <b>'+(v>0?'+':'')+kg(v)+' kg / semaine</b> pour une cible de '+kg(c.cible)+'. '+
+        (v < c.cible*0.5 ? 'En dessous : le palier suivant se justifie.' : v > c.cible*1.8 ? 'Au-dessus : tu peux tenir ce palier plus longtemps.' : 'Dans la cible.')+'</div>'; } }
+  return h+'</section>'; }
+
 /* ---------- DIET ---------- */
 VIEWS.diet = { title:"Diet", body(){
   let h = seg("dietTab", S.ui.dietTab, [["jour","Journal"],["plan","Template"],["riz","Cuisson"],["histo","Suivi"]]);
@@ -941,7 +989,7 @@ VIEWS.diet = { title:"Diet", body(){
     }
     return h;
   }
-  h += suiviView();
+  h += palHtml()+suiviView();
   const L = S.dietHist.slice().sort((a,b)=>(b.date||"")<(a.date||"")?-1:1);
   h += '<section class="card"><span class="eyebrow">Changements de la template</span>'+(L.length?'<div class="list">'+L.map(x=>'<div class="li" style="align-items:flex-start"><span class="chip">'+fShort(x.date)+'</span><span class="t grow small" style="font-weight:400">'+esc(x.texte)+'</span></div>').join("")+'</div>':'<div class="empty">Pas encore d\'historique.</div>')+'</section>';
   return h;
@@ -1489,6 +1537,59 @@ function mealDraftItemsHtml(dr){
 }
 function mealDraftTotal(){ const dr = S.sheet && S.sheet.draft; if (!dr) return; const m = mealMacros(dr); const el = document.getElementById("ri-tot");
   if (el) el.innerHTML = '<b class="num">'+Math.round(m.kcal)+' kcal</b> · P '+r1(m.p)+' · G '+r1(m.g)+' · L '+r1(m.l); }
+SHEETS.palCfg = { html(){ const c = palCfg() || {...PAL_DEF, debut:today()};
+  return '<h2 class="h2">Réglages des paliers</h2><div class="small muted">La hausse s\'applique aux jours high ; les jours low et medium prennent la part choisie en dessous.</div>'+
+    '<div class="grid2">'+fld("pl-pas","Hausse par palier (g de glucides)",c.pas,'inputmode="decimal" placeholder="40"')+fld("pl-jours","Tous les combien (jours)",c.jours,'inputmode="numeric" placeholder="14"')+'</div>'+
+    '<div class="field"><label for="pl-part">Jours low et medium</label><select class="inp" id="pl-part">'+
+      [["0.5","moitié de la hausse"],["1","même hausse que high"],["0","ne bougent pas"]].map(([v,l])=>'<option value="'+v+'"'+(String(c.part&&c.part.off!=null?c.part.off:0.5)===v?' selected':'')+'>'+l+'</option>').join("")+'</select></div>'+
+    '<div class="grid2">'+fld("pl-debut","Premier palier",c.debut||today(),'type="date"')+fld("pl-cible","Cible de prise (kg / semaine)",c.cible,'inputmode="decimal" placeholder="0,3"')+'</div>'+
+    '<div class="hint">La cible sert seulement à te dire si tu montes trop vite ou trop lentement entre deux paliers. Elle ne change rien aux quantités.</div>'+sheetBtns(false); },
+  async save(){ const c = palCfg() || {...PAL_DEF};
+    const pas = num(val("pl-pas")), j = num(val("pl-jours")); if (!pas || !j) return toast("Indique la hausse et la cadence.", true);
+    const q = num(val("pl-part")) || 0;
+    await put("app/paliers", {...c, pas, jours:Math.round(j), part:{off:q, training:q, high:1}, debut:val("pl-debut")||today(), cible:num(val("pl-cible")), L:c.L||[]});
+    toast("Paliers réglés"); } };
+
+SHEETS.palier = { html(){ const c = palCfg(); if (!c) return '<h2 class="h2">Paliers</h2><div class="empty">Règle d\'abord les paliers.</div>';
+  const G = palGluc(), n = palListe().length+1;
+  if (!S.sheet.pl){ S.sheet.pl = {}; DTYPES.forEach(([k])=>{ const S0 = palSources(k), cible = palCible(c,k);
+    S.sheet.pl[k] = {cible, src:S0.length?S0[0].k:"", q:S0.length?palQpourG(S0[0],cible):0}; }); }
+  const phE = dietPhEdit(), ph0 = phaseDu(today()), horsPhase = phE && ph0 && phE.id !== ph0.id;
+  return '<h2 class="h2">Palier '+n+'</h2>'+
+    (horsPhase ? '<div class="hint" style="border-color:var(--accent)">Attention : tu es sur la diet de <b>'+esc(phaseNom(phE))+'</b>, pas celle de la phase en cours (<b>'+esc(phaseNom(ph0))+'</b>). Change de phase dans Diet › Template si ce n\'est pas voulu.</div>' : '')+
+    '<div class="small muted">Choisis l\'aliment qui porte la hausse pour chaque type de jour. Les grammes sont pré-calculés pour atteindre la cible, tu peux les changer.</div>'+
+    DTYPES.map(([k,lab])=>{ const S0 = palSources(k), r = S.sheet.pl[k], src = S0.find(x=>x.k===r.src) || S0[0];
+      if (!S0.length) return '<div class="field"><label>'+lab+'</label><div class="small muted">Aucun aliment glucidique dans cette template.</div></div>';
+      const ajout = src ? (r.q||0)*src.g100/100 : 0;
+      return '<div class="field"><label for="pl-a-'+k+'">'+lab+' · cible +'+plN(r.cible)+' g</label>'+
+        '<select class="inp" id="pl-a-'+k+'">'+S0.map(x=>'<option value="'+esc(x.k)+'"'+(src&&x.k===src.k?' selected':'')+'>'+esc(x.repas)+' · '+esc(x.nom)+' ('+plN(x.q)+' '+esc(x.unite)+')</option>').join("")+'</select>'+
+        '<div class="row" style="gap:8px;margin-top:6px;align-items:center"><input class="inp num" id="pl-q-'+k+'" inputmode="decimal" value="'+esc(r.q||"")+'" style="width:92px;flex:none">'+
+        '<span class="small muted grow" id="pl-r-'+k+'">+'+Math.round(ajout)+' g de glucides · '+(src?plN(src.q)+' → '+plN((src.q||0)+(r.q||0))+' '+esc(src.unite):'')+'</span></div></div>'; }).join("")+
+    '<div class="hint">La hausse est écrite dans la template de '+esc(dietNom(dietEdit()))+', notée dans l\'historique, et le palier est enregistré avec ton poids moyen des 7 derniers jours. Tes journaux déjà remplis ne bougent pas.</div>'+sheetBtns(false); },
+  async save(){ const c = palCfg(); if (!c) return;
+    const D = JSON.parse(JSON.stringify(dietEdit()||{})); delete D.id; D.jours = D.jours || {};
+    const txt = [];
+    for (const [k,lab] of DTYPES){ const r = S.sheet.pl[k]; if (!r || !r.q) continue;
+      const S0 = palSources(k), src = S0.find(x=>x.k===r.src); if (!src) continue;
+      const it = (((D.jours[k]||{}).repas||[])[src.ri]||{items:[]}).items[src.ii]; if (!it) continue;
+      it.q = Math.round(((+it.q||0) + (+r.q||0))*10)/10;
+      txt.push(lab.toLowerCase()+" : "+src.nom+" "+plN(src.q)+" → "+plN(it.q)+" "+src.unite); }
+    if (!txt.length) return toast("Rien à appliquer.", true);
+    D.majLe = today(); await put(dietEditPath(), D);
+    const n = palListe().length+1;
+    put("diet_historique/"+today()+"-"+uid().slice(-4), {date:today(), texte:"Palier "+n+" : "+txt.join(" ; ")+"."}).catch(()=>{});
+    const g = palGluc(), kc = palKcal();
+    await put("app/paliers", {...c, L:(c.L||[]).concat([{n, date:today(), g, kcal:kc, poids:palPoids(today()), txt:txt.join(" ; ")}])});
+    toast("Palier "+n+" appliqué"); } };
+// Recalcul en direct dans la fiche d'un palier.
+if (window.__plIn) { document.removeEventListener("input", window.__plIn); document.removeEventListener("change", window.__plIn); }
+window.__plIn = e => { const m = /^pl-([aq])-(\w+)$/.exec((e.target&&e.target.id)||""); if (!m || !S.sheet || S.sheet.type!=="palier") return;
+  const k = m[2], r = (S.sheet.pl||{})[k]; if (!r) return; const S0 = palSources(k);
+  if (m[1]==="a"){ r.src = e.target.value; const src = S0.find(x=>x.k===r.src); if (src){ r.q = palQpourG(src, r.cible); const q = document.getElementById("pl-q-"+k); if (q) q.value = r.q; } }
+  else r.q = num(e.target.value) || 0;
+  const src = S0.find(x=>x.k===r.src), out = document.getElementById("pl-r-"+k);
+  if (src && out) out.textContent = "+"+Math.round((r.q||0)*src.g100/100)+" g de glucides · "+plN(src.q)+" → "+plN((src.q||0)+(r.q||0))+" "+src.unite; };
+document.addEventListener("input", window.__plIn); document.addEventListener("change", window.__plIn);
 SHEETS.tplRepas = { html(ds){
   const D = dietEdit() || {}, ty = ds.ty || "training", L = ((D.jours||{})[ty]||{}).repas || [], isNew = !(ds.i!=null && ds.i!=="");
   if (!S.sheet.draft) S.sheet.draft = isNew ? {heure:"", nom:"", items:[]} : JSON.parse(JSON.stringify(L[+ds.i]||{}));
@@ -2449,7 +2550,7 @@ async function launch(session){
   document.addEventListener("visibilitychange", () => { if (!document.hidden) Store.loadAll().then(loadExt).catch(()=>{}); });
 }
 /* ---------- mise à jour automatique de l'app ---------- */
-const APP_VERSION = "20261216132518";
+const APP_VERSION = "20261218161111";
 async function checkUpdate(){
   try { const r = await fetch(location.pathname, {cache:"reload"}); const t = await r.text();
     const m = /const APP_VERSION = "(\d+)"/.exec(t);
