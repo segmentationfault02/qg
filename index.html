@@ -11,7 +11,7 @@
 <meta name="theme-color" content="#09090b">
 <meta name="robots" content="noindex,nofollow">
 <meta name="referrer" content="no-referrer">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' blob: 'wasm-unsafe-eval' 'sha256-wsg8DGewr/5sj45BGF9iyRxgm3dCOpHSyjjpkqaxWTs='; worker-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self' https://uzaywupafqbkgupnuege.supabase.co wss://uzaywupafqbkgupnuege.supabase.co; manifest-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' blob: 'wasm-unsafe-eval' 'sha256-6KXYu12S19U1z0eX1/kjLCZ1lfAn1OpDwzKqoGj793s='; worker-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self' https://uzaywupafqbkgupnuege.supabase.co wss://uzaywupafqbkgupnuege.supabase.co; manifest-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <link rel="icon" href="icon-192.png">
@@ -938,7 +938,8 @@ function palHtml(){ const c = palCfg();
     L.slice().reverse().map((x,i)=>{ const n = L.length-i, av = L[L.length-i-2];
       const dP = av && x.poids!=null && av.poids!=null ? (x.poids-av.poids)/(Math.max(1,palJ(x.date, av.date))/7) : null;
       return '<tr><td>'+n+'<br><span class="muted small">'+fShort(x.date)+'</span></td>'+
-        DTYPES.map(([k])=>'<td class="num">'+(x.g&&x.g[k]!=null?Math.round(x.g[k]):'–')+'</td>').join("")+
+        DTYPES.map(([k])=>{ const ap = x.g&&x.g[k]!=null ? Math.round(x.g[k]) : null, dv = x.avant&&x.avant[k]!=null&&ap!=null ? Math.round(x.g[k]-x.avant[k]) : null;
+          return '<td class="num">'+(ap==null?'–':ap)+(dv?'<br><span class="small down">+'+dv+'</span>':'')+'</td>'; }).join("")+
         '<td class="num">'+(x.poids!=null?kg(x.poids)+' kg':'–')+(dP!=null?'<br><span class="small '+(dP>0?'down':'up')+'">'+(dP>0?'+':'')+kg(dP)+'/sem</span>':'')+'</td></tr>'; }).join("")+
     '</tbody></table></div>'; }
   if (dernier && c.cible){ const pNow = palPoids(today()), nj = palJ(today(), dernier.date);
@@ -1574,6 +1575,7 @@ SHEETS.palier = { html(){ const c = palCfg(); if (!c) return '<h2 class="h2">Pal
         '<span class="small muted grow" id="pl-r-'+k+'">+'+Math.round(ajout)+' g de glucides · '+(src?plN(src.q)+' → '+plN(apres)+' '+esc(src.unite)+(src.cuisson?' (= '+plN(Math.round(apres*src.ratio))+' g cuit)':''):'')+'</span></div></div>'; }).join("")+
     '<div class="hint">La hausse est écrite dans la template de '+esc(dietNom(dietEdit()))+', notée dans l\'historique, et le palier est enregistré avec ton poids moyen des 7 derniers jours. Tes journaux déjà remplis ne bougent pas.</div>'+sheetBtns(false); },
   async save(){ const c = palCfg(); if (!c) return;
+    const avant = palGluc(), kavant = palKcal();
     const D = JSON.parse(JSON.stringify(dietEdit()||{})); delete D.id; D.jours = D.jours || {};
     const txt = [];
     for (const [k,lab] of DTYPES){ const r = S.sheet.pl[k]; if (!r || !r.q) continue;
@@ -1588,7 +1590,7 @@ SHEETS.palier = { html(){ const c = palCfg(); if (!c) return '<h2 class="h2">Pal
     const n = palListe().length+1;
     put("diet_historique/"+today()+"-"+uid().slice(-4), {date:today(), texte:"Palier "+n+" : "+txt.join(" ; ")+"."}).catch(()=>{});
     const g = palGluc(), kc = palKcal();
-    await put("app/paliers", {...c, L:(c.L||[]).concat([{n, date:today(), g, kcal:kc, poids:palPoids(today()), txt:txt.join(" ; ")}])});
+    await put("app/paliers", {...c, L:(c.L||[]).concat([{n, date:today(), g, kcal:kc, avant, kavant, poids:palPoids(today()), txt:txt.join(" ; ")}])});
     toast("Palier "+n+" appliqué"); } };
 // Recalcul en direct dans la fiche d'un palier.
 if (window.__plIn) { document.removeEventListener("input", window.__plIn); document.removeEventListener("change", window.__plIn); }
@@ -2560,7 +2562,7 @@ async function launch(session){
   document.addEventListener("visibilitychange", () => { if (!document.hidden) Store.loadAll().then(loadExt).catch(()=>{}); });
 }
 /* ---------- mise à jour automatique de l'app ---------- */
-const APP_VERSION = "20261218202740";
+const APP_VERSION = "20261218203305";
 async function checkUpdate(){
   try { const r = await fetch(location.pathname, {cache:"reload"}); const t = await r.text();
     const m = /const APP_VERSION = "(\d+)"/.exec(t);
