@@ -11,7 +11,7 @@
 <meta name="theme-color" content="#09090b">
 <meta name="robots" content="noindex,nofollow">
 <meta name="referrer" content="no-referrer">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' blob: 'wasm-unsafe-eval' 'sha256-AZA0g2oGWh5hO0/1WllaXcqDZJipFKJXnnn/Xbcinvc='; worker-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self' https://uzaywupafqbkgupnuege.supabase.co wss://uzaywupafqbkgupnuege.supabase.co; manifest-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' blob: 'wasm-unsafe-eval' 'sha256-p9ZaKmKjUsvtBMJULUrNzJ2s/iWSmAQVONO/0B26H1c='; worker-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self' https://uzaywupafqbkgupnuege.supabase.co wss://uzaywupafqbkgupnuege.supabase.co; manifest-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <link rel="icon" href="icon-192.png">
@@ -255,7 +255,7 @@ const DOWL = ["Dimanche","Lundi","Mardi","Mercredi","Jeudi","Vendredi","Samedi"]
 const esc = v => String(v==null?"":v).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const num = v => { if (v===""||v==null) return null; const n = Number(String(v).replace(",",".").replace(/[’' ]/g,"")); return isFinite(n)?n:null; };
 const r1 = n => Math.round(n*10)/10;
-const kg = n => n==null?"–":n.toLocaleString("fr-CH",{minimumFractionDigits:1,maximumFractionDigits:1});
+const kg = n => n==null?"–":n.toLocaleString("fr-CH",{minimumFractionDigits:1,maximumFractionDigits:2});
 const chf = n => n==null?"–":"CHF "+n.toLocaleString("fr-CH",{minimumFractionDigits:2,maximumFractionDigits:2});
 const chf0 = n => n==null?"–":"CHF "+Math.round(n).toLocaleString("fr-CH");
 const dim = M => { const [y,m] = M.split("-").map(Number); return new Date(y,m,0).getDate(); };
@@ -911,8 +911,14 @@ function palProchain(){ const c = palCfg(); if (!c || !c.debut) return null;
   const L = palListe(); return L.length ? addDays(L[L.length-1].date, c.jours) : c.debut; }
 // Aliments d'une template qui portent des glucides, repas par repas.
 function palSources(ty){ const D = dietEdit(), R = ((D&&D.jours&&D.jours[ty])||{}).repas || [], out = [];
-  R.forEach((r,ri)=>(r.items||[]).forEach((it,ii)=>{ const a = food(it.a); if (!a || !(a.g > 12)) return;
-    out.push({k:ri+":"+ii, ri, ii, nom:(a.nom||it.a), repas:r.nom||("Repas "+(ri+1)), q:it.q, g100:a.g, unite:a.unite||"g"}); }));
+  R.forEach((r,ri)=>(r.items||[]).forEach((it,ii)=>{ const a = food(it.a); if (!a) return;
+    const repas = r.nom || ("Repas "+(ri+1)), ratio = cuitRatio(it.a), C = Object.values(CUISSONS).find(c=>c.cuit===it.a);
+    // Riz, patates, poulet : la portion crue est la référence, le cuit se recalcule à chaque fournée.
+    if (ratio && C){ const cru = food(C.cru), g100 = (cru && cru.g) || a.g*ratio; if (!(g100 > 12)) return;
+      const qCru = it.cru != null ? it.cru : Math.round(it.q/ratio);
+      out.push({k:ri+":"+ii, ri, ii, repas, cuisson:true, ratio, nom:(cru&&cru.nom)||C.crul, q:qCru, g100, unite:"g cru", qCuit:it.q}); return; }
+    if (!(a.g > 12)) return;
+    out.push({k:ri+":"+ii, ri, ii, repas, nom:(a.nom||it.a), q:it.q, g100:a.g, unite:a.unite||"g"}); }));
   return out; }
 const palQpourG = (src, g) => src && src.g100 ? Math.max(1, Math.round(g/src.g100*100)) : 0;
 function palPoids(dateS){ const a = avg7(poidsSorted(), dateS); return a==null ? null : Math.round(a*10)/10; }
@@ -1560,11 +1566,11 @@ SHEETS.palier = { html(){ const c = palCfg(); if (!c) return '<h2 class="h2">Pal
     '<div class="small muted">Choisis l\'aliment qui porte la hausse pour chaque type de jour. Les grammes sont pré-calculés pour atteindre la cible, tu peux les changer.</div>'+
     DTYPES.map(([k,lab])=>{ const S0 = palSources(k), r = S.sheet.pl[k], src = S0.find(x=>x.k===r.src) || S0[0];
       if (!S0.length) return '<div class="field"><label>'+lab+'</label><div class="small muted">Aucun aliment glucidique dans cette template.</div></div>';
-      const ajout = src ? (r.q||0)*src.g100/100 : 0;
+      const ajout = src ? (r.q||0)*src.g100/100 : 0, apres = src ? (src.q||0)+(r.q||0) : 0;
       return '<div class="field"><label for="pl-a-'+k+'">'+lab+' · cible +'+plN(r.cible)+' g</label>'+
         '<select class="inp" id="pl-a-'+k+'">'+S0.map(x=>'<option value="'+esc(x.k)+'"'+(src&&x.k===src.k?' selected':'')+'>'+esc(x.repas)+' · '+esc(x.nom)+' ('+plN(x.q)+' '+esc(x.unite)+')</option>').join("")+'</select>'+
         '<div class="row" style="gap:8px;margin-top:6px;align-items:center"><input class="inp num" id="pl-q-'+k+'" inputmode="decimal" value="'+esc(r.q||"")+'" style="width:92px;flex:none">'+
-        '<span class="small muted grow" id="pl-r-'+k+'">+'+Math.round(ajout)+' g de glucides · '+(src?plN(src.q)+' → '+plN((src.q||0)+(r.q||0))+' '+esc(src.unite):'')+'</span></div></div>'; }).join("")+
+        '<span class="small muted grow" id="pl-r-'+k+'">+'+Math.round(ajout)+' g de glucides · '+(src?plN(src.q)+' → '+plN(apres)+' '+esc(src.unite)+(src.cuisson?' (= '+plN(Math.round(apres*src.ratio))+' g cuit)':''):'')+'</span></div></div>'; }).join("")+
     '<div class="hint">La hausse est écrite dans la template de '+esc(dietNom(dietEdit()))+', notée dans l\'historique, et le palier est enregistré avec ton poids moyen des 7 derniers jours. Tes journaux déjà remplis ne bougent pas.</div>'+sheetBtns(false); },
   async save(){ const c = palCfg(); if (!c) return;
     const D = JSON.parse(JSON.stringify(dietEdit()||{})); delete D.id; D.jours = D.jours || {};
@@ -1572,8 +1578,10 @@ SHEETS.palier = { html(){ const c = palCfg(); if (!c) return '<h2 class="h2">Pal
     for (const [k,lab] of DTYPES){ const r = S.sheet.pl[k]; if (!r || !r.q) continue;
       const S0 = palSources(k), src = S0.find(x=>x.k===r.src); if (!src) continue;
       const it = (((D.jours[k]||{}).repas||[])[src.ri]||{items:[]}).items[src.ii]; if (!it) continue;
-      it.q = Math.round(((+it.q||0) + (+r.q||0))*10)/10;
-      txt.push(lab.toLowerCase()+" : "+src.nom+" "+plN(src.q)+" → "+plN(it.q)+" "+src.unite); }
+      if (src.cuisson){ it.cru = Math.round((+src.q||0) + (+r.q||0)); it.q = Math.round(it.cru*src.ratio);
+        txt.push(lab.toLowerCase()+" : "+src.nom+" "+plN(src.q)+" → "+plN(it.cru)+" g cru ("+plN(it.q)+" g cuit)"); }
+      else { it.q = Math.round(((+it.q||0) + (+r.q||0))*10)/10;
+        txt.push(lab.toLowerCase()+" : "+src.nom+" "+plN(src.q)+" → "+plN(it.q)+" "+src.unite); } }
     if (!txt.length) return toast("Rien à appliquer.", true);
     D.majLe = today(); await put(dietEditPath(), D);
     const n = palListe().length+1;
@@ -1588,7 +1596,8 @@ window.__plIn = e => { const m = /^pl-([aq])-(\w+)$/.exec((e.target&&e.target.id
   if (m[1]==="a"){ r.src = e.target.value; const src = S0.find(x=>x.k===r.src); if (src){ r.q = palQpourG(src, r.cible); const q = document.getElementById("pl-q-"+k); if (q) q.value = r.q; } }
   else r.q = num(e.target.value) || 0;
   const src = S0.find(x=>x.k===r.src), out = document.getElementById("pl-r-"+k);
-  if (src && out) out.textContent = "+"+Math.round((r.q||0)*src.g100/100)+" g de glucides · "+plN(src.q)+" → "+plN((src.q||0)+(r.q||0))+" "+src.unite; };
+  if (src && out){ const ap = (src.q||0)+(r.q||0);
+    out.textContent = "+"+Math.round((r.q||0)*src.g100/100)+" g de glucides · "+plN(src.q)+" → "+plN(ap)+" "+src.unite+(src.cuisson?" (= "+plN(Math.round(ap*src.ratio))+" g cuit)":""); } };
 document.addEventListener("input", window.__plIn); document.addEventListener("change", window.__plIn);
 SHEETS.tplRepas = { html(ds){
   const D = dietEdit() || {}, ty = ds.ty || "training", L = ((D.jours||{})[ty]||{}).repas || [], isNew = !(ds.i!=null && ds.i!=="");
@@ -1925,7 +1934,7 @@ document.addEventListener("submit", async e => {
       if (avecTrajet){ const i = doc.taches.findIndex(x=>x.id===t.id); S.sheet = {type:"trajet", ds:{d:day, i:String(i), heure:debut}, tr:{from:positionAvant(doc, debut), to:null, arrive:true, heure:debut, sug:{}}}; renderSheet(); }
       else toast("Tâche ajoutée"); return; }
     if (k==="poids"){ const inp = f.querySelector("input"); const v = num(inp.value); if (v==null || v<30 || v>250) return toast("Entre un poids valide, par ex. 82.4",true);
-      await put("poids/"+today(), {date:today(), kg:r1(v)}); toast("Pesée notée : "+kg(v)+" kg"); return; }
+      await put("poids/"+today(), {date:today(), kg:Math.round(v*100)/100}); toast("Pesée notée : "+kg(v)+" kg"); return; }
     if (k==="tension"){ const sys=num(val("t-sys")), dia=num(val("t-dia")), pul=num(val("t-pul")); if (sys==null||dia==null) return toast("Systolique et diastolique obligatoires.",true);
       await put("tension/"+today(), {date:today(), sys, dia, pul}); toast("Tension notée"); return; }
     if (k==="riz"){ const r = rizCalc(); if (!r) return toast("Entre le poids cru et la pesée cuite.",true);
@@ -2550,7 +2559,7 @@ async function launch(session){
   document.addEventListener("visibilitychange", () => { if (!document.hidden) Store.loadAll().then(loadExt).catch(()=>{}); });
 }
 /* ---------- mise à jour automatique de l'app ---------- */
-const APP_VERSION = "20261218161111";
+const APP_VERSION = "20261218202212";
 async function checkUpdate(){
   try { const r = await fetch(location.pathname, {cache:"reload"}); const t = await r.text();
     const m = /const APP_VERSION = "(\d+)"/.exec(t);
