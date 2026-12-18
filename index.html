@@ -11,7 +11,7 @@
 <meta name="theme-color" content="#09090b">
 <meta name="robots" content="noindex,nofollow">
 <meta name="referrer" content="no-referrer">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' blob: 'wasm-unsafe-eval' 'sha256-z7DEc2WXGivftPuuHa2T+l3aRQckMV815VaYe/+wrao='; worker-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self' https://uzaywupafqbkgupnuege.supabase.co wss://uzaywupafqbkgupnuege.supabase.co; manifest-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' blob: 'wasm-unsafe-eval' 'sha256-m1yoyj4I8A6ORi2quFZaKjzOQiIHDCIm3C+JI//Edng='; worker-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self' https://uzaywupafqbkgupnuege.supabase.co wss://uzaywupafqbkgupnuege.supabase.co; manifest-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <link rel="icon" href="icon-192.png">
@@ -334,17 +334,26 @@ function toast(msg, err){
 /* ---------- données dérivées ---------- */
 // Programme de la semaine choisi dans l'app (séance Hevy + jour diet par jour), versionné par date de début.
 function semaineFor(dateS){ return ((S.app.training||{}).semaines||[]).filter(v=>v.depuis<=dateS).sort((a,b)=>a.depuis<b.depuis?-1:1).pop() || null; }
+// Deux programmes possibles : une semaine fixe (7 jours) ou un cycle qui tourne sur N jours sans tenir
+// compte du jour de la semaine. Le plus récemment mis en route l'emporte.
+function cycleBrut(){ const c = (S.app.training||{}).cycle; return c && c.debut && Array.isArray(c.seances) && c.seances.length ? c : null; }
+function semActive(dateS){ const v = semaineFor(dateS), c = cycleBrut(); return v && (!c || v.depuis >= c.debut) ? v : null; }
+function cycActive(dateS){ const c = cycleBrut(); if (!c || dateS < c.debut) return null; const v = semaineFor(dateS); return v && v.depuis >= c.debut ? null : c; }
+// Place d'une date dans le cycle (0 = premier jour), recalages compris.
+function cycIdx(dateS, c, ign){
+  // Recalage : quand une séance est changée, le cycle repart de là (le lendemain suit la nouvelle séance).
+  const rec = (c.recalages||[]).filter(r=>r.date<=dateS && r.src!==ign).sort((a,b)=>a.date<b.date?-1:a.date>b.date?1:0).pop();
+  const ref = rec ? rec.date : c.debut, i0 = rec ? rec.index : 0, n = c.seances.length;
+  return {i:(((i0 + Math.round((parseYmd(dateS)-parseYmd(ref))/86400000)) % n) + n) % n, rec, n};
+}
 // Séance prévue par le programme : semaine choisie, sinon cycle de N jours, sinon jour de la semaine.
 function planFor(dateS, ign){
-  const t = S.app.training || {}; const c = t.cycle, v = semaineFor(dateS);
-  if (v && (!c || !c.debut || v.depuis >= c.debut || dateS >= v.depuis)){ const nom = (v.seances||{})[String(dow(dateS))]; if (!nom) return null;
+  const t = S.app.training || {}; const v = semActive(dateS);
+  if (v){ const nom = (v.seances||{})[String(dow(dateS))]; if (!nom) return null;
     const base = Object.values(t.jours||{}).find(j=>j && j.nom && j.nom.toLowerCase()===nom.toLowerCase()) || {};
     return {...base, nom, semaine:true}; }
-  if (c && c.debut && Array.isArray(c.seances) && c.seances.length && dateS >= c.debut){
-    // Recalage : quand une séance est changée, le cycle repart de là (le lendemain suit la nouvelle séance).
-    const rec = (c.recalages||[]).filter(r=>r.date<=dateS && r.src!==ign).sort((a,b)=>a.date<b.date?-1:a.date>b.date?1:0).pop();
-    const ref = rec ? rec.date : c.debut, i0 = rec ? rec.index : 0;
-    const n = c.seances.length, i = (((i0 + Math.round((parseYmd(dateS)-parseYmd(ref))/86400000)) % n) + n) % n, nom = c.seances[i];
+  const c = cycActive(dateS);
+  if (c){ const {i, rec, n} = cycIdx(dateS, c, ign), nom = c.seances[i];
     const base = Object.values(t.jours||{}).find(j=>j && j.nom && j.nom.toLowerCase()===nom.toLowerCase()) || {};
     return {...base, nom, jourCycle:i+1, cycleN:n, ...(rec && rec.src===dateS && rec.date===dateS ? {change:true} : {})}; }
   return (t.jours||{})[String(dow(dateS))] || null;
@@ -359,8 +368,10 @@ function splitFor(dateS){
 const DTYPES = [["off","Low"],["training","Medium"],["high","High"]];
 const dtLab = k => (DTYPES.find(x=>x[0]===k)||[k,k])[1];
 function dayType(dateS){
-  const v = semaineFor(dateS), ch = ((S.app.training||{}).changes||{})[dateS], dv = v && (v.diet||{})[String(dow(dateS))];
+  const v = semActive(dateS), ch = ((S.app.training||{}).changes||{})[dateS], dv = v && (v.diet||{})[String(dow(dateS))];
   if (dv && dv!=="auto" && !ch) return dv;
+  const cy = !ch && cycActive(dateS);
+  if (cy){ const cd = (cy.diet||[])[cycIdx(dateS, cy).i]; if (cd && cd!=="auto") return cd; }
   const sp = splitFor(dateS);
   if (!sp || !sp.nom || sp.nom.toLowerCase()==="repos") return "training";
   return "high";
@@ -761,22 +772,46 @@ function hevyRoutinesLoad(force){ if (S.hevyR && !force && (S.hevyR.loading || S
   api({action:"hevy_routines"}).then(d=>{ S.hevyR = {data:d}; if (S.sheet && S.sheet.type==="programme") progRendre(); }).catch(e=>{ S.hevyR = {err:errMsg(e)}; if (S.sheet && S.sheet.type==="programme") progRendre(); }); }
 function progInit(depuis){ const v = semaineFor(depuis), lun = mondayOf(depuis), P = {seances:{}, diet:{}};
   for (let k = 0; k < 7; k++){ const d = addDays(lun, k), j = String(dow(d)), sp = v ? {nom:(v.seances||{})[j]} : planFor(d); P.seances[j] = sp && sp.nom ? sp.nom : "Repos"; P.diet[j] = v ? ((v.diet||{})[j] || "auto") : "auto"; }
+  // Volet cycle : repris du cycle en cours s'il y en a un, sinon une trame de 8 jours à remplir.
+  const c = cycActive(depuis) || cycleBrut();
+  P.mode = cycActive(depuis) ? "cycle" : "semaine";
+  P.cs = c ? c.seances.slice() : ["Repos","Repos","Repos","Repos","Repos","Repos","Repos","Repos"];
+  P.cd = c ? (c.seances.map((x,i)=>((c.diet||[])[i])||"auto")) : P.cs.map(()=>"auto");
+  P.cDebut = c && cycActive(depuis) ? depuis : depuis;
   P.dossier = (v && v.dossier) || hevyDossier(depuis); return P; }
-function progHtml(){ const P = S.sheet.prog, R = S.hevyR, dos = R && R.data ? R.data.dossiers || [] : [];
+// Liste des séances proposées : celles du dossier Hevy choisi, plus celles déjà utilisées.
+function progSeances(){ const P = S.sheet.prog, R = S.hevyR, dos = R && R.data ? R.data.dossiers || [] : [];
   const D = dos.find(x=>x.titre.toLowerCase()===String(P.dossier||"").toLowerCase()), L = (D ? D.seances : []).slice();
-  Object.values(P.seances).forEach(n=>{ if (n && n.toLowerCase()!=="repos" && !L.some(x=>x.toLowerCase()===n.toLowerCase())) L.push(n); });
+  Object.values(P.seances).concat(P.cs||[]).forEach(n=>{ if (n && n.toLowerCase()!=="repos" && !L.some(x=>x.toLowerCase()===n.toLowerCase())) L.push(n); });
+  return {dos, D, L}; }
+const progSel = (id, cur, L) => '<select class="inp" id="'+id+'" style="min-width:0"><option value="Repos"'+(String(cur||"").toLowerCase()==="repos"?' selected':'')+'>Repos</option>'+
+  L.map(n=>'<option value="'+esc(n)+'"'+(n.toLowerCase()===String(cur||"").toLowerCase()?' selected':'')+'>'+esc(n)+'</option>').join("")+'</select>';
+const progDiet = (id, cur) => '<select class="inp" id="'+id+'" style="min-width:0"><option value="auto"'+(cur==="auto"?' selected':'')+'>Auto</option>'+
+  DTYPES.map(([dk,dl])=>'<option value="'+dk+'"'+(cur===dk?' selected':'')+'>'+dl+'</option>').join("")+'</select>';
+function progHtml(){ const P = S.sheet.prog, R = S.hevyR, {dos, D, L} = progSeances();
   let h = '';
   if (!R || R.loading) h += '<div class="small muted">Chargement de tes routines Hevy…</div>';
   else if (R.err) h += '<div class="row"><span class="small up grow">'+esc(R.err)+'</span><button type="button" class="btn sm" data-act="progReload">Réessayer</button></div>';
   if (dos.length) h += '<div class="field"><label for="pg-dos">Dossier Hevy</label><select class="inp" id="pg-dos">'+dos.map(x=>'<option value="'+esc(x.titre)+'"'+(D===x?' selected':'')+'>'+esc(x.titre||"Sans dossier")+' ('+x.seances.length+')</option>').join("")+(D?'':'<option value="'+esc(P.dossier||"")+'" selected>'+esc(P.dossier||"?")+'</option>')+'</select></div>';
-  h += '<div class="stack" style="gap:8px">'+[1,2,3,4,5,6,0].map(j=>{ const k = String(j), cur = P.seances[k]||"Repos";
+  if (P.mode === "cycle"){
+    h += '<div class="row" style="gap:8px;align-items:center"><span class="small muted grow">Longueur du cycle</span>'+
+      '<select class="inp" id="pg-n" style="width:110px;flex:none">'+Array.from({length:13},(_,i)=>i+2).map(n=>'<option value="'+n+'"'+(P.cs.length===n?' selected':'')+'>'+n+' jours</option>').join("")+'</select></div>';
+    h += '<div class="stack" style="gap:8px">'+P.cs.map((cur,i)=>
+      '<div style="display:grid;grid-template-columns:44px minmax(0,1fr) 92px;gap:6px;align-items:center"><span class="cap">J'+(i+1)+'</span>'+
+      progSel("pg-cs-"+i, cur, L)+progDiet("pg-cd-"+i, P.cd[i]||"auto")+'</div>').join("")+'</div>';
+    const ap = P.cs.map((n,i)=>({n, d:addDays(P.cDebut, i)}));
+    h += '<div class="row wrap-r small muted" style="gap:6px">'+ap.map(x=>'<span class="chip">'+DOWS[dow(x.d)]+' '+parseYmd(x.d).getDate()+' · '+esc(x.n)+'</span>').join("")+'</div>'+
+      '<div class="small muted">Le cycle tourne en boucle à partir de cette date, sans retomber sur les mêmes jours de la semaine. Diet « Auto » : High les jours d\'entraînement, Medium les jours de repos.</div>';
+    return h; }
+  h += '<div class="stack" style="gap:8px">'+[1,2,3,4,5,6,0].map(j=>{ const k = String(j);
     return '<div style="display:grid;grid-template-columns:44px minmax(0,1fr) 92px;gap:6px;align-items:center"><span class="cap">'+DOWS[j]+'</span>'+
-      '<select class="inp" id="pg-s-'+k+'" style="min-width:0"><option value="Repos"'+(cur.toLowerCase()==="repos"?' selected':'')+'>Repos</option>'+L.map(n=>'<option value="'+esc(n)+'"'+(n.toLowerCase()===cur.toLowerCase()?' selected':'')+'>'+esc(n)+'</option>').join("")+'</select>'+
-      '<select class="inp" id="pg-d-'+k+'" style="min-width:0"><option value="auto"'+(P.diet[k]==="auto"?' selected':'')+'>Auto</option>'+DTYPES.map(([dk,dl])=>'<option value="'+dk+'"'+(P.diet[k]===dk?' selected':'')+'>'+dl+'</option>').join("")+'</select></div>'; }).join("")+'</div>'+
+      progSel("pg-s-"+k, P.seances[k]||"Repos", L)+progDiet("pg-d-"+k, P.diet[k]||"auto")+'</div>'; }).join("")+'</div>'+
     '<div class="small muted">Diet « Auto » : High les jours d\'entraînement, Medium les jours de repos.</div>';
   return h; }
 function progLire(){ const P = S.sheet.prog; if (!P) return; const dv = val("pg-dos"); if (dv!=null && document.getElementById("pg-dos")) P.dossier = dv;
-  [0,1,2,3,4,5,6].forEach(j=>{ const s = document.getElementById("pg-s-"+j), d = document.getElementById("pg-d-"+j); if (s) P.seances[String(j)] = s.value; if (d) P.diet[String(j)] = d.value; }); }
+  [0,1,2,3,4,5,6].forEach(j=>{ const s = document.getElementById("pg-s-"+j), d = document.getElementById("pg-d-"+j); if (s) P.seances[String(j)] = s.value; if (d) P.diet[String(j)] = d.value; });
+  P.cs.forEach((_,i)=>{ const s = document.getElementById("pg-cs-"+i), d = document.getElementById("pg-cd-"+i); if (s) P.cs[i] = s.value; if (d) P.cd[i] = d.value; });
+  const n = +val("pg-n"); if (n && n !== P.cs.length){ while (P.cs.length < n){ P.cs.push("Repos"); P.cd.push("auto"); } P.cs.length = n; P.cd.length = n; } }
 function progRendre(){ const b = document.getElementById("pg-body"); if (b){ progLire(); b.innerHTML = progHtml(); } }
 /* ---------- copier un repas d'un autre jour dans le journal ---------- */
 function collerListe(){ const d = S.sheet.cpD, j = journalOf(d), L = j.repas||[];
@@ -822,20 +857,33 @@ if (window.__cpCh) document.removeEventListener("change", window.__cpCh);
 window.__cpCh = e => { if (!S.sheet || S.sheet.type!=="coller") return; if (e.target.id==="cp-ty"){ S.sheet.cpTy = e.target.value; return renderSheet(); } if (e.target.id!=="cp-date" || !e.target.value) return; S.sheet.cpD = e.target.value; S.sheet.cpI = null; const b = document.getElementById("cp-liste"); if (b) b.innerHTML = collerListe(); };
 document.addEventListener("change", window.__cpCh);
 const SHEET_PROG = { html(){ if (!S.sheet.prog) S.sheet.prog = progInit(today()); hevyRoutinesLoad();
-  return '<h2 class="h2">Programme de la semaine</h2><div class="small muted">Choisis la séance Hevy et le jour diet de chaque jour. Tu peux toujours changer un jour précis depuis « Changer ».</div>'+
-    fld("pg-depuis","À partir du",today(),'type="date"')+'<div id="pg-body" class="stack" style="gap:10px">'+progHtml()+'</div>'+sheetBtns(false); },
+  const cy = S.sheet.prog.mode === "cycle";
+  return '<h2 class="h2">Programme</h2>'+seg("pgMode", cy?"cycle":"semaine", [["semaine","Semaine fixe"],["cycle","Cycle de N jours"]])+
+    '<div class="small muted">'+(cy
+      ? 'Une boucle de N jours qui avance jour après jour : les repos ne retombent pas sur les mêmes jours de la semaine. Choisis la séance et le jour diet de chaque jour du cycle.'
+      : 'Choisis la séance Hevy et le jour diet de chaque jour. Tu peux toujours changer un jour précis depuis « Changer ».')+'</div>'+
+    fld("pg-depuis",cy?"J1 à partir du":"À partir du",S.sheet.prog.cDebut||today(),'type="date"')+'<div id="pg-body" class="stack" style="gap:10px">'+progHtml()+'</div>'+sheetBtns(false); },
   async save(){ progLire(); const P = S.sheet.prog, depuis = val("pg-depuis") || today(), tr = JSON.parse(JSON.stringify(S.app.training||{})); delete tr.id;
     const avant = {}; for (let k = 0; k < 14; k++){ const d = addDays(depuis, k); avant[d] = dayType(d); }
-    tr.semaines = (tr.semaines||[]).filter(v=>v.depuis < depuis).concat([{depuis, dossier:P.dossier||null, seances:{...P.seances}, diet:{...P.diet}}]);
     const ch = {...(tr.changes||{})}; Object.keys(ch).forEach(k=>{ if (k >= depuis) delete ch[k]; }); tr.changes = ch;
-    S.app.training = {...S.app.training, semaines:tr.semaines, changes:ch};
+    if (P.mode === "cycle"){
+      if (P.cs.every(n=>String(n).toLowerCase()==="repos")) return toast("Mets au moins une séance dans le cycle.", true);
+      tr.cycle = {debut:depuis, seances:P.cs.slice(), diet:P.cd.slice(), recalages:[{src:"init", date:depuis, index:0}]};
+      tr.semaines = (tr.semaines||[]).filter(v=>v.depuis < depuis);
+      S.app.training = {...S.app.training, cycle:tr.cycle, semaines:tr.semaines, changes:ch}; }
+    else {
+      tr.semaines = (tr.semaines||[]).filter(v=>v.depuis < depuis).concat([{depuis, dossier:P.dossier||null, seances:{...P.seances}, diet:{...P.diet}}]);
+      if (tr.cycle && tr.cycle.debut > depuis) delete tr.cycle;
+      S.app.training = {...S.app.training, semaines:tr.semaines, cycle:tr.cycle||null, changes:ch}; }
     await put("app/training", tr);
     // Journaux diet déjà créés et pas encore entamés : on les remet sur le bon type de jour.
     for (const d of Object.keys(avant)){ const ap = dayType(d); if (avant[d]!==ap && S.journal[d]){ const j = journalOf(d); if (!(j.repas||[]).some(r=>r.fait||r.mod||r.ajoute)) try { await saveJournal(d, journalDraft(d, ap)); } catch(e){} } }
-    toast("Programme enregistré à partir du "+fShort(depuis)); } };
+    toast((P.mode==="cycle" ? "Cycle de "+P.cs.length+" jours" : "Programme")+" enregistré à partir du "+fShort(depuis)); } };
 if (window.__pgCh) document.removeEventListener("change", window.__pgCh);
-window.__pgCh = e => { if (!S.sheet || S.sheet.type!=="programme") return; if (e.target.id==="pg-dos") progRendre();
-  if (e.target.id==="pg-depuis" && e.target.value){ const keep = S.sheet.prog; S.sheet.prog = progInit(e.target.value); if (keep && keep.dossier) S.sheet.prog.dossier = S.sheet.prog.dossier || keep.dossier; const b = document.getElementById("pg-body"); if (b) b.innerHTML = progHtml(); } };
+window.__pgCh = e => { if (!S.sheet || S.sheet.type!=="programme") return; if (e.target.id==="pg-dos" || e.target.id==="pg-n") progRendre();
+  if (e.target.id==="pg-depuis" && e.target.value){ const keep = S.sheet.prog; S.sheet.prog = progInit(e.target.value);
+    if (keep){ S.sheet.prog.mode = keep.mode; S.sheet.prog.cs = keep.cs; S.sheet.prog.cd = keep.cd; if (keep.dossier) S.sheet.prog.dossier = S.sheet.prog.dossier || keep.dossier; }
+    S.sheet.prog.cDebut = e.target.value; const b = document.getElementById("pg-body"); if (b) b.innerHTML = progHtml(); } };
 document.addEventListener("change", window.__pgCh);
 const SHEET_PHASE = { html(ds){ const p = ds.id ? (S.phases.find(x=>x.id===ds.id)||{}) : {type:"minicut", debut:today()}; const act = phaseOuverte();
   return '<h2 class="h2">'+(ds.id?"Modifier la phase":"Nouvelle phase")+'</h2>'+
@@ -1774,6 +1822,7 @@ const ACT = {
     try { await put("dietes/"+ph.id, D); S.ui.dietPh = ph.id; toast("Diet de "+phaseNom(ph)+" créée"); } catch(e){} },
   progReload(){ hevyRoutinesLoad(true); progRendre(); },
   cpCible(d){ S.sheet.cpC = d.k; renderSheet(); },
+  pgMode(d){ progLire(); S.sheet.prog.mode = d.k; renderSheet(); },
   cpPick(d){ S.sheet.cpI = +d.i; const b = document.getElementById("cp-liste"); if (b) b.innerHTML = collerListe(); },
   cpDay(d){ const n = addDays(S.sheet.cpD, +d.n); if (n > today()) return; S.sheet.cpD = n; S.sheet.cpI = null; const e = document.getElementById("cp-date"); if (e) e.value = n; const b = document.getElementById("cp-liste"); if (b) b.innerHTML = collerListe(); },
   async seanceSet(d){ const day = d.d, tr = JSON.parse(JSON.stringify(S.app.training||{})); delete tr.id; const avant = dayType(day);
@@ -2571,7 +2620,7 @@ async function launch(session){
   document.addEventListener("visibilitychange", () => { if (!document.hidden) Store.loadAll().then(loadExt).catch(()=>{}); });
 }
 /* ---------- mise à jour automatique de l'app ---------- */
-const APP_VERSION = "20261218204231";
+const APP_VERSION = "20261218210547";
 async function checkUpdate(){
   try { const r = await fetch(location.pathname, {cache:"reload"}); const t = await r.text();
     const m = /const APP_VERSION = "(\d+)"/.exec(t);
