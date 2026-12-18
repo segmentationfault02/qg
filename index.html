@@ -11,7 +11,7 @@
 <meta name="theme-color" content="#09090b">
 <meta name="robots" content="noindex,nofollow">
 <meta name="referrer" content="no-referrer">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' blob: 'wasm-unsafe-eval' 'sha256-IvNu+RsYRglRynlpE2Dzu3EJ53QF7om3VIIBSVIO3Uw='; worker-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self' https://uzaywupafqbkgupnuege.supabase.co wss://uzaywupafqbkgupnuege.supabase.co; manifest-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' blob: 'wasm-unsafe-eval' 'sha256-z7DEc2WXGivftPuuHa2T+l3aRQckMV815VaYe/+wrao='; worker-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self' https://uzaywupafqbkgupnuege.supabase.co wss://uzaywupafqbkgupnuege.supabase.co; manifest-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <link rel="icon" href="icon-192.png">
@@ -921,6 +921,7 @@ function palSources(ty){ const D = dietEdit(), R = ((D&&D.jours&&D.jours[ty])||{
     out.push({k:ri+":"+ii, ri, ii, repas, nom:(a.nom||it.a), q:it.q, g100:a.g, unite:a.unite||"g"}); }));
   return out; }
 const palQpourG = (src, g) => src && src.g100 ? Math.max(1, Math.round(g/src.g100*100)) : 0;
+const palDefD = () => { const pr = palProchain(); return pr && pr > today() ? pr : today(); };
 function palPoids(dateS){ const a = avg7(poidsSorted(), dateS); return a==null ? null : Math.round(a*10)/10; }
 function palHtml(){ const c = palCfg();
   if (!c) return '<section class="card"><span class="eyebrow">Paliers</span>'+
@@ -944,7 +945,8 @@ function palHtml(){ const c = palCfg();
         '<td class="num">'+(x.poids!=null?kg(x.poids)+' kg':'–')+(dP!=null?'<br><span class="small '+(dP>0?'down':'up')+'">'+(dP>0?'+':'')+kg(dP)+'/sem</span>':'')+'</td></tr>'; }).join("")+
     '</tbody></table></div>'; }
   if (dernier && c.cible){ const pNow = palPoids(today()), nj = palJ(today(), dernier.date);
-    if (nj < 5) h += '<div class="hint">Palier '+L.length+' appliqué '+(nj<=0?"aujourd'hui":"il y a "+nj+" j")+'. Il faut environ une semaine de pesées avant de pouvoir juger la tendance.</div>';
+    if (nj < 0) h += '<div class="hint">Palier '+L.length+' écrit dans la template, il prend effet le <b>'+fShort(dernier.date)+'</b>.</div>';
+    else if (nj < 5) h += '<div class="hint">Palier '+L.length+' appliqué '+(nj===0?"aujourd'hui":"il y a "+nj+" j")+'. Il faut environ une semaine de pesées avant de pouvoir juger la tendance.</div>';
     else if (pNow!=null && dernier.poids!=null){ const sem = nj/7, v = (pNow-dernier.poids)/sem;
       h += '<div class="hint">Depuis le palier '+L.length+' ('+fShort(dernier.date)+') : <b>'+(v>0?'+':'')+kg(v)+' kg / semaine</b> pour une cible de '+kg(c.cible)+'. '+
         (v < c.cible*0.5 ? 'En dessous : le palier suivant se justifie.' : v > c.cible*1.8 ? 'Au-dessus : tu peux tenir ce palier plus longtemps.' : 'Dans la cible.')+'</div>'; } }
@@ -1569,6 +1571,8 @@ SHEETS.palier = { html(){ const c = palCfg(); if (!c) return '<h2 class="h2">Pal
     (PH.length > 1 ? '<div class="field"><label for="pl-ph">Diet à faire monter</label><select class="inp" id="pl-ph">'+
       PH.map(x=>'<option value="'+esc(x.id)+'"'+(phE&&x.id===phE.id?' selected':'')+'>'+esc(phaseNom(x))+(phaseEnCours(x)?' · en cours':x.debut>today()?' · à partir du '+fShort(x.debut):' · terminée')+'</option>').join("")+'</select>'+
       (autre ? '<div class="small muted" style="margin-top:4px">Le palier précédent a été appliqué à <b>'+esc(phaseNom(autre))+'</b>.</div>' : '')+'</div>' : '')+
+    fld("pl-date","Date d'effet", palDefD(), 'type="date"')+
+    (palDefD() > today() ? '<div class="small muted" style="margin-top:-4px">La hausse est écrite tout de suite dans la template, mais le palier compte à partir de cette date.</div>' : '')+
     '<div class="small muted">Choisis l\'aliment qui porte la hausse pour chaque type de jour. Les grammes sont pré-calculés pour atteindre la cible, tu peux les changer.</div>'+
     DTYPES.map(([k,lab])=>{ const S0 = palSources(k), r = S.sheet.pl[k], src = S0.find(x=>x.k===r.src) || S0[0];
       if (!S0.length) return '<div class="field"><label>'+lab+'</label><div class="small muted">Aucun aliment glucidique dans cette template.</div></div>';
@@ -1592,11 +1596,11 @@ SHEETS.palier = { html(){ const c = palCfg(); if (!c) return '<h2 class="h2">Pal
         txt.push(lab.toLowerCase()+" : "+src.nom+" "+plN(src.q)+" → "+plN(it.q)+" "+src.unite); } }
     if (!txt.length) return toast("Rien à appliquer.", true);
     D.majLe = today(); await put(dietEditPath(), D);
-    const n = palListe().length+1;
-    put("diet_historique/"+today()+"-"+uid().slice(-4), {date:today(), texte:"Palier "+n+" : "+txt.join(" ; ")+"."}).catch(()=>{});
+    const n = palListe().length+1, dEff = val("pl-date") || today();
+    put("diet_historique/"+today()+"-"+uid().slice(-4), {date:today(), texte:"Palier "+n+(dEff>today()?" (effet le "+fShort(dEff)+")":"")+" : "+txt.join(" ; ")+"."}).catch(()=>{});
     const g = palGluc(), kc = palKcal();
-    await put("app/paliers", {...c, L:(c.L||[]).concat([{n, date:today(), phase:(dietPhEdit()||{}).id||null, g, kcal:kc, avant, kavant, poids:palPoids(today()), txt:txt.join(" ; ")}])});
-    toast("Palier "+n+" appliqué"); } };
+    await put("app/paliers", {...c, L:(c.L||[]).concat([{n, date:dEff, phase:(dietPhEdit()||{}).id||null, g, kcal:kc, avant, kavant, poids:palPoids(today()), txt:txt.join(" ; ")}])});
+    toast("Palier "+n+(dEff>today()?" prêt pour le "+fShort(dEff):" appliqué")); } };
 // Recalcul en direct dans la fiche d'un palier.
 if (window.__plIn) { document.removeEventListener("input", window.__plIn); document.removeEventListener("change", window.__plIn); }
 window.__plIn = e => { const m = /^pl-([aq])-(\w+)$/.exec((e.target&&e.target.id)||""); if (!m || !S.sheet || S.sheet.type!=="palier") return;
@@ -2567,7 +2571,7 @@ async function launch(session){
   document.addEventListener("visibilitychange", () => { if (!document.hidden) Store.loadAll().then(loadExt).catch(()=>{}); });
 }
 /* ---------- mise à jour automatique de l'app ---------- */
-const APP_VERSION = "20261218203954";
+const APP_VERSION = "20261218204231";
 async function checkUpdate(){
   try { const r = await fetch(location.pathname, {cache:"reload"}); const t = await r.text();
     const m = /const APP_VERSION = "(\d+)"/.exec(t);
