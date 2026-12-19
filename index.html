@@ -11,7 +11,7 @@
 <meta name="theme-color" content="#09090b">
 <meta name="robots" content="noindex,nofollow">
 <meta name="referrer" content="no-referrer">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' blob: 'wasm-unsafe-eval' 'sha256-rDVF4CeVY8VdB1+HfpdpJ2XocrVGRnkzT5pLUs9K/9o='; worker-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self' https://uzaywupafqbkgupnuege.supabase.co wss://uzaywupafqbkgupnuege.supabase.co; manifest-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' blob: 'wasm-unsafe-eval' 'sha256-K+nAVqMaeCVJkBFd6tXkChMslvCsQc88bGLHBDFia+o='; worker-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self' https://uzaywupafqbkgupnuege.supabase.co wss://uzaywupafqbkgupnuege.supabase.co; manifest-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <link rel="icon" href="icon-192.png">
@@ -780,13 +780,16 @@ function progInit(depuis){ const v = semaineFor(depuis), lun = mondayOf(depuis),
   P.cd = c ? (c.seances.map((x,i)=>((c.diet||[])[i])||"auto")) : P.cs.map(()=>"auto");
   P.cDebut = c && cycActive(depuis) ? depuis : depuis;
   P.dossier = (cycActive(depuis) && c && c.dossier) || (v && v.dossier) || hevyDossier(depuis); return P; }
-// Liste des séances proposées : celles du dossier Hevy choisi, plus celles déjà utilisées.
+// Liste des séances proposées : uniquement celles du dossier Hevy choisi. Une séance déjà choisie qui
+// n'est pas dans ce dossier reste proposée sur sa propre ligne, pour ne pas la perdre en changeant de dossier.
 function progSeances(){ const P = S.sheet.prog, R = S.hevyR, dos = R && R.data ? R.data.dossiers || [] : [];
-  const D = dos.find(x=>x.titre.toLowerCase()===String(P.dossier||"").toLowerCase()), L = (D ? D.seances : []).slice();
-  Object.values(P.seances).concat(P.cs||[]).forEach(n=>{ if (n && n.toLowerCase()!=="repos" && !L.some(x=>x.toLowerCase()===n.toLowerCase())) L.push(n); });
-  return {dos, D, L}; }
-const progSel = (id, cur, L) => '<select class="inp" id="'+id+'" style="min-width:0"><option value="Repos"'+(String(cur||"").toLowerCase()==="repos"?' selected':'')+'>Repos</option>'+
-  L.map(n=>'<option value="'+esc(n)+'"'+(n.toLowerCase()===String(cur||"").toLowerCase()?' selected':'')+'>'+esc(n)+'</option>').join("")+'</select>';
+  const D = dos.find(x=>x.titre.toLowerCase()===String(P.dossier||"").toLowerCase());
+  return {dos, D, L:(D ? D.seances : []).slice()}; }
+const progSel = (id, cur, L) => { const c = String(cur||"");
+  const hors = c && c.toLowerCase()!=="repos" && !L.some(x=>x.toLowerCase()===c.toLowerCase());
+  return '<select class="inp" id="'+id+'" style="min-width:0"><option value="Repos"'+(c.toLowerCase()==="repos"?' selected':'')+'>Repos</option>'+
+    L.map(n=>'<option value="'+esc(n)+'"'+(n.toLowerCase()===c.toLowerCase()?' selected':'')+'>'+esc(n)+'</option>').join("")+
+    (hors ? '<option value="'+esc(c)+'" selected>'+esc(c)+' (hors dossier)</option>' : '')+'</select>'; };
 const progDiet = (id, cur) => '<select class="inp" id="'+id+'" style="min-width:0"><option value="auto"'+(cur==="auto"?' selected':'')+'>Auto</option>'+
   DTYPES.map(([dk,dl])=>'<option value="'+dk+'"'+(cur===dk?' selected':'')+'>'+dl+'</option>').join("")+'</select>';
 function progHtml(){ const P = S.sheet.prog, R = S.hevyR, {dos, D, L} = progSeances();
@@ -2621,7 +2624,7 @@ async function launch(session){
   document.addEventListener("visibilitychange", () => { if (!document.hidden) Store.loadAll().then(loadExt).catch(()=>{}); });
 }
 /* ---------- mise à jour automatique de l'app ---------- */
-const APP_VERSION = "20261218220623";
+const APP_VERSION = "20261219111859";
 async function checkUpdate(){
   try { const r = await fetch(location.pathname, {cache:"reload"}); const t = await r.text();
     const m = /const APP_VERSION = "(\d+)"/.exec(t);
