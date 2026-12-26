@@ -11,7 +11,7 @@
 <meta name="theme-color" content="#09090b">
 <meta name="robots" content="noindex,nofollow">
 <meta name="referrer" content="no-referrer">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' blob: 'wasm-unsafe-eval' 'sha256-63BH3A+m8FQC+YfBhRNCwuusZIy0OYSSdD9siEhNx80='; worker-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self' https://uzaywupafqbkgupnuege.supabase.co wss://uzaywupafqbkgupnuege.supabase.co; manifest-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' blob: 'wasm-unsafe-eval' 'sha256-hJzEsTJsLfByvvOJIneZ25ClUyS8MSSPy89Vn+V5zkQ='; worker-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self' https://uzaywupafqbkgupnuege.supabase.co wss://uzaywupafqbkgupnuege.supabase.co; manifest-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <link rel="icon" href="icon-192.png">
@@ -358,6 +358,15 @@ function planFor(dateS, ign){
     return {...base, nom, jourCycle:i+1, cycleN:n, ...(rec && rec.src===dateS && rec.date===dateS ? {change:true} : {})}; }
   return (t.jours||{})[String(dow(dateS))] || null;
 }
+// Prévient quand un nouveau programme (cycle ou semaine fixe) démarre à une date future.
+function progBientot(dateS){
+  const tr = S.app.training || {}, c = tr.cycle; let b = null;
+  if (c && c.debut && Array.isArray(c.seances) && c.seances.length && c.debut > dateS) b = {debut:c.debut, quoi:"cycle de "+c.seances.length+" jours", nom:c.seances[0]};
+  (tr.semaines||[]).forEach(v=>{ if (v && v.depuis && v.depuis > dateS && (!b || v.depuis < b.debut)) b = {debut:v.depuis, quoi:"semaine fixe", nom:(v.seances||{})[String(dow(v.depuis))] || "Repos"}; });
+  if (!b) return "";
+  const n = Math.round((parseYmd(b.debut) - parseYmd(dateS))/86400000), quand = n===1 ? "demain" : "dans "+n+" jours";
+  return '<div class="hint" style="margin-top:10px;background:var(--accent-soft);border-left:3px solid var(--accent);border-radius:8px;padding:8px 10px">Nouveau programme '+quand+', '+DOWS[dow(b.debut)]+' '+fShort(b.debut)+' : '+esc(b.quoi)+'. Première séance : <b>'+esc(b.nom)+'</b>.</div>';
+}
 function splitFor(dateS){
   const t = S.app.training; if (!t || !t.jours) return null;
   const ch = (t.changes||{})[dateS];
@@ -604,6 +613,7 @@ VIEWS.accueil = { title:"QG", body(){
     h += extraHtml(t);
     h += hevyBlock(t, sp.nom);
   }
+  if (!loading("app")) h += progBientot(t);
   const pc = planFor(t);
   if (pc && pc.semaine) h += '<div class="row wrap-r small muted" style="gap:6px">'+Array.from({length:7},(_,k)=>addDays(t,k)).map((d,k)=>{ const j = splitFor(d); return '<span class="chip'+(k===0?' acc':'')+'">'+(k===0?"auj.":k===1?"dem.":DOWS[dow(d)])+' · '+esc(j?j.nom:"Repos")+' · '+dtLab(dayType(d))+'</span>'; }).join("")+'</div></section>';
   else if (pc && pc.cycleN) h += '<div class="small muted">Jour '+pc.jourCycle+' sur '+pc.cycleN+' du cycle</div><div class="row wrap-r small muted" style="gap:6px">'+Array.from({length:pc.cycleN},(_,k)=>addDays(t,k)).map((d,k)=>{ const j = splitFor(d); return '<span class="chip'+(k===0?' acc':'')+'">'+(k===0?"auj.":k===1?"dem.":DOWS[dow(d)]+" "+parseYmd(d).getDate())+' · '+esc(j?j.nom:"?")+(()=>{ const e = extraFor(d); return e ? ' · '+(e.x==="cardio"?"cardio":"abdos") : ''; })()+'</span>'; }).join("")+'</div></section>';
@@ -2806,7 +2816,7 @@ async function launch(session){
   document.addEventListener("visibilitychange", () => { if (!document.hidden) Store.loadAll().then(loadExt).catch(()=>{}); });
 }
 /* ---------- mise à jour automatique de l'app ---------- */
-const APP_VERSION = "20261225072908";
+const APP_VERSION = "20261226090619";
 async function checkUpdate(){
   try { const r = await fetch(location.pathname, {cache:"reload"}); const t = await r.text();
     const m = /const APP_VERSION = "(\d+)"/.exec(t);
