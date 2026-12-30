@@ -11,7 +11,7 @@
 <meta name="theme-color" content="#09090b">
 <meta name="robots" content="noindex,nofollow">
 <meta name="referrer" content="no-referrer">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' blob: 'wasm-unsafe-eval' 'sha256-hJzEsTJsLfByvvOJIneZ25ClUyS8MSSPy89Vn+V5zkQ='; worker-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self' https://uzaywupafqbkgupnuege.supabase.co wss://uzaywupafqbkgupnuege.supabase.co; manifest-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' blob: 'wasm-unsafe-eval' 'sha256-QLwucPGcWfgeeONV6u8mcwv+z4meAHyz6EzjYXN2plM='; worker-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self' https://uzaywupafqbkgupnuege.supabase.co wss://uzaywupafqbkgupnuege.supabase.co; manifest-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <link rel="icon" href="icon-192.png">
@@ -809,7 +809,7 @@ function progHtml(){ const P = S.sheet.prog, R = S.hevyR, {dos, D, L} = progSean
   if (dos.length) h += '<div class="field"><label for="pg-dos">Dossier Hevy</label><select class="inp" id="pg-dos">'+dos.map(x=>'<option value="'+esc(x.titre)+'"'+(D===x?' selected':'')+'>'+esc(x.titre||"Sans dossier")+' ('+x.seances.length+')</option>').join("")+(D?'':'<option value="'+esc(P.dossier||"")+'" selected>'+esc(P.dossier||"?")+'</option>')+'</select></div>';
   if (P.mode === "cycle"){
     h += '<div class="row" style="gap:8px;align-items:center"><span class="small muted grow">Longueur du cycle</span>'+
-      '<select class="inp" id="pg-n" style="width:110px;flex:none">'+Array.from({length:13},(_,i)=>i+2).map(n=>'<option value="'+n+'"'+(P.cs.length===n?' selected':'')+'>'+n+' jours</option>').join("")+'</select></div>';
+      '<select class="inp" id="pg-n" style="width:110px;flex:none">'+Array.from({length:20},(_,i)=>i+2).map(n=>'<option value="'+n+'"'+(P.cs.length===n?' selected':'')+'>'+n+' jours</option>').join("")+'</select></div>';
     h += '<div class="stack" style="gap:8px">'+P.cs.map((cur,i)=>
       '<div style="display:grid;grid-template-columns:44px minmax(0,1fr) 92px;gap:6px;align-items:center"><span class="cap">J'+(i+1)+'</span>'+
       progSel("pg-cs-"+i, cur, L)+progDiet("pg-cd-"+i, P.cd[i]||"auto")+'</div>').join("")+'</div>';
@@ -2816,7 +2816,7 @@ async function launch(session){
   document.addEventListener("visibilitychange", () => { if (!document.hidden) Store.loadAll().then(loadExt).catch(()=>{}); });
 }
 /* ---------- mise à jour automatique de l'app ---------- */
-const APP_VERSION = "20261226090619";
+const APP_VERSION = "20261230143429";
 async function checkUpdate(){
   try { const r = await fetch(location.pathname, {cache:"reload"}); const t = await r.text();
     const m = /const APP_VERSION = "(\d+)"/.exec(t);
